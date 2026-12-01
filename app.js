@@ -38,6 +38,167 @@ function icon(name, extraClass = '') {
 }
 const projectIcons = {'miu-connect':'cpu','f1-history':'phone','f1-prediction':'chart','brantas':'water'};
 
+// Full-page ambient studio background:
+// - Subtle architectural dot matrix that illuminates near the cursor & scrolls with parallax
+// - Deep drifting volumetric studio washes (slate-blue, sage-lime, warm gold)
+// - Sparse floating 3D-parallax motes
+// Ultra-lightweight (<1ms/frame), pauses when hidden/modal, static on reduced motion.
+function createAmbientBackdrop(canvas) {
+ const ctx = canvas.getContext('2d', {alpha:true});
+ if (!ctx) return null;
+ let width=1,height=1,dpr=1,reduced=false;
+ let mouseX=.5,mouseY=.35,targetX=.5,targetY=.35,engaged=0,targetEngaged=0;
+ let scrollY=window.scrollY,lastScrollY=window.scrollY,scrollVel=0;
+ let rafId=0,lastTick=0,time=0;
+ const tau=Math.PI*2;
+
+ const motes=Array.from({length:28},(_,i)=>{
+  const s1=Math.sin(i*17.13)*43758.5453;
+  const s2=Math.sin(i*91.7)*24634.6345;
+  const s3=Math.sin(i*43.21)*19283.1234;
+  return {
+   x:s1-Math.floor(s1),
+   y:s2-Math.floor(s2),
+   depth:.35+(s3-Math.floor(s3))*.95,
+   size:.9+(i%3)*.55,
+   tint:i%5===0?'200,181,134':i%4===0?'120,185,245':'194,218,186'
+  };
+ });
+
+ function resize() {
+  width=Math.max(1,window.innerWidth);
+  height=Math.max(1,window.innerHeight);
+  dpr=Math.min(devicePixelRatio||1,1.25);
+  canvas.width=Math.round(width*dpr);
+  canvas.height=Math.round(height*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  draw(0,true);
+ }
+
+ function drawOrb(cx,cy,r,rgb,alpha) {
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  g.addColorStop(0,`rgba(${rgb},${alpha})`);
+  g.addColorStop(.55,`rgba(${rgb},${alpha*.38})`);
+  g.addColorStop(1,`rgba(${rgb},0)`);
+  ctx.fillStyle=g;
+  ctx.fillRect(cx-r,cy-r,r*2,r*2);
+ }
+
+ function draw(dt,force=false) {
+  const smooth=1-Math.exp(-dt/.18);
+  mouseX+=(targetX-mouseX)*smooth;
+  mouseY+=(targetY-mouseY)*smooth;
+  engaged+=(targetEngaged-engaged)*smooth;
+  scrollVel*=Math.exp(-dt/.22);
+  if(!reduced)time+=dt;
+
+  ctx.clearRect(0,0,width,height);
+  const maxScroll=Math.max(1,document.documentElement.scrollHeight-height);
+  const sp=Math.min(1,Math.max(0,scrollY/maxScroll));
+
+  // 1. Deep volumetric studio color washes shifting gently with scroll & time.
+  const orbR=Math.max(width,height)*.58;
+  drawOrb(
+   width*(.78+Math.sin(time*.22)*.06),
+   height*(.26-sp*.18+Math.cos(time*.18)*.05),
+   orbR,'38,116,196',.075
+  );
+  drawOrb(
+   width*(.20+Math.cos(time*.19)*.07),
+   height*(.68-sp*.12+Math.sin(time*.24)*.06),
+   orbR*.95,'166,204,116',.052
+  );
+  drawOrb(
+   width*(.55+Math.sin(time*.15+2)*.10),
+   height*(.88-sp*.42),
+   orbR*.85,'200,181,134',.055+sp*.03
+  );
+
+  // 2. Subtle cursor-following studio light pool.
+  if(!reduced&&engaged>.02) {
+   drawOrb(mouseX*width,mouseY*height,Math.min(width,height)*.36,'214,226,204',.048*engaged);
+  }
+
+  // 3. Architectural parallax micro-dot grid (softly brightens near cursor).
+  const step=width<640?52:60;
+  const offsetY=-((scrollY*.22)%step);
+  const mx=mouseX*width,my=mouseY*height;
+  const glowR=210,glowRSq=glowR*glowR;
+  for(let y=offsetY;y<height+step;y+=step) {
+   for(let x=step*.5;x<width;x+=step) {
+    let alpha=.085,rad=1.0;
+    if(!reduced&&engaged>.02) {
+     const dx=x-mx,dy=y-my,d2=dx*dx+dy*dy;
+     if(d2<glowRSq) {
+      const f=(1-d2/glowRSq)*engaged;
+      alpha+=f*.28;
+      rad+=f*1.05;
+     }
+    }
+    ctx.fillStyle=`rgba(218,224,218,${alpha})`;
+    ctx.fillRect(x-rad*.5,y-rad*.5,rad,rad);
+   }
+  }
+
+  // 4. Floating depth-parallax ambient motes.
+  for(const m of motes) {
+   const px=((m.x*width+Math.sin(time*.28*m.depth+m.y*6)*18)+width)%width;
+   const py=((m.y*height-scrollY*.16*m.depth-time*7*m.depth)%height+height)%height;
+   const pulse=.45+.55*Math.sin(time*1.3+m.x*10);
+   const alpha=(.12+.22*pulse)*Math.min(1,m.depth);
+   ctx.beginPath();
+   ctx.arc(px,py,m.size*(.7+m.depth*.4),0,tau);
+   ctx.fillStyle=`rgba(${m.tint},${alpha})`;
+   ctx.fill();
+  }
+ }
+
+ function stop() {
+  if(rafId){cancelAnimationFrame(rafId);rafId=0;}
+  lastTick=0;
+ }
+ function tick(now) {
+  rafId=0;
+  if(document.hidden||reduced||document.body.classList.contains('modal-open')){lastTick=0;return;}
+  const dt=lastTick?Math.min(.05,(now-lastTick)/1000):.016;
+  lastTick=now;
+  draw(dt);
+  rafId=requestAnimationFrame(tick);
+ }
+ function update() {
+  if(document.hidden||reduced||document.body.classList.contains('modal-open')){stop();return;}
+  if(!rafId){lastTick=0;rafId=requestAnimationFrame(tick);}
+ }
+
+ const fine=matchMedia('(hover: hover) and (pointer: fine)');
+ window.addEventListener('pointermove',e=>{
+  if(!fine.matches||e.pointerType==='touch'||reduced)return;
+  targetX=e.clientX/Math.max(1,width);
+  targetY=e.clientY/Math.max(1,height);
+  targetEngaged=1;
+ },{passive:true});
+ document.addEventListener('pointerleave',()=>{targetEngaged=0;});
+ window.addEventListener('scroll',()=>{
+  const cur=window.scrollY;
+  scrollVel=Math.max(-2,Math.min(2,(cur-lastScrollY)/24));
+  lastScrollY=scrollY=cur;
+  if(reduced)draw(0,true);
+ },{passive:true});
+ window.addEventListener('resize',resize,{passive:true});
+ document.addEventListener('visibilitychange',update);
+ const modalObserver=new MutationObserver(update);
+ modalObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
+ window.addEventListener('pagehide',stop);
+ window.addEventListener('pageshow',e=>{if(e.persisted)update();});
+
+ resize();
+ return {
+  setReduced(value){reduced=value;if(value){stop();engaged=targetEngaged=0;draw(0,true);}else update();},
+  start(){update();},
+  stop
+ };
+}
+
 // Interactive 3D projected scene behind the portrait:
 // 1. Deforming 3D topographic terrain with routed telemetry streams
 // 2. Lambert-shaded 3D geodesic polyhedron + warm gold inner octahedron
@@ -49,6 +210,7 @@ function createNetworkField(canvas) {
  let width=1,height=1,columns=30,rows=11,reveal=1,scroll=0,reduced=false,lastPhase=0;
  let targetX=.62,targetY=.45,pointerX=.62,pointerY=.45,engaged=0,targetEngaged=0;
  let velocity=0,targetVelocity=0;
+ let portraitFocus=0,targetPortraitFocus=0;
  let spinBoostX=0,spinBoostY=0,spinAngleX=0,spinAngleY=0;
  let lastDraw=0,slowFrames=0,lowPower=(navigator.hardwareConcurrency || 8)<=4;
  let points=[];
@@ -160,13 +322,13 @@ function createNetworkField(canvas) {
 
  function draw3DSculpture(phase,camYaw,camPitch) {
   const compact=width<650;
-  const radius=Math.min(width,height)*(compact ? .19 : .22)*(1+scroll*.22);
+  const radius=Math.min(width,height)*(compact ? .19 : .22)*(1+scroll*.22+portraitFocus*.10);
   const cx=width*(compact ? .74 : .78)-camYaw*26;
   const cy=height*(compact ? .24 : .26)-camPitch*18-scroll*height*.18;
   const fov=720;
 
-  const ax=phase*.48+spinAngleX+camPitch*.9;
-  const ay=phase*.68+spinAngleY+camYaw*1.2;
+  const ax=phase*(.48+portraitFocus*.25)+spinAngleX+camPitch*.9;
+  const ay=phase*(.68+portraitFocus*.35)+spinAngleY+camYaw*1.2;
   const az=Math.sin(phase*.35)*.22;
 
   // Transform icosahedron vertices in 3D.
@@ -274,6 +436,7 @@ function createNetworkField(canvas) {
   const smoothing=1-Math.exp(-dt/130);
   pointerX+=(targetX-pointerX)*smoothing;pointerY+=(targetY-pointerY)*smoothing;
   engaged+=(targetEngaged-engaged)*smoothing;
+  portraitFocus+=(targetPortraitFocus-portraitFocus)*smoothing;
   velocity+=(targetVelocity-velocity)*(1-Math.exp(-dt/140));
   targetVelocity*=Math.exp(-dt/180);
   if(Math.abs(targetVelocity)<.002)targetVelocity=0;
@@ -362,8 +525,9 @@ function createNetworkField(canvas) {
   setVelocity(value){if(!reduced)targetVelocity=Math.max(-1.5,Math.min(1.5,value));},
   setPointer(x,y){targetX=x;targetY=y;targetEngaged=1;},
   resetPointer(){targetEngaged=0;},
+  setPortraitHover(active){targetPortraitFocus=active&&!reduced?1:0;if(active&&!reduced){spinBoostY+=1.1;spinBoostX+=.45;}},
   pulse(x,y){if(!reduced){pulses.push({x,y,radius:6,strength:1});if(pulses.length>4)pulses.shift();spinBoostY+=2.8;spinBoostX+=1.4;}},
-  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;spinBoostX=spinBoostY=0;pulses.length=0;reveal=1;}},
+  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;portraitFocus=targetPortraitFocus=0;scroll=0;velocity=targetVelocity=0;spinBoostX=spinBoostY=0;pulses.length=0;reveal=1;}},
   destroy(){observer.disconnect();ctx.clearRect(0,0,width,height);}
  };
 }
@@ -378,6 +542,7 @@ const springSoft = {type:'spring', stiffness:230, damping:24, mass:.85};
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = () => preference.matches;
 const running = new Set();
+let heroFieldRef = null;
 
 // Track finite animations so a live accessibility change can finish them immediately.
 function animate(...args) {
@@ -386,7 +551,12 @@ function animate(...args) {
  animation.then(() => running.delete(animation));
  return animation;
 }
+function syncReducedClass() {
+ document.documentElement.classList.toggle('reduced-motion', reduced());
+}
+syncReducedClass();
 preference.addEventListener('change', () => {
+ syncReducedClass();
  if (reduced()) {
   for (const animation of running) animation.complete();
   running.clear();
@@ -416,6 +586,32 @@ function wrapRollText(target) {
 
 function setupKineticText() {
  document.querySelectorAll('.desktop-nav a,#menu-dialog nav a,.filters button,.hero .arrow-link,.award-story .arrow-link,.project-link>span:first-child,.social-label>span').forEach(wrapRollText);
+
+ // Split hero display name into interactive per-character spans (preserving exact words & spaces).
+ const heroTitle = document.querySelector('#hero-title');
+ if (heroTitle && !heroTitle.dataset.split) {
+  heroTitle.dataset.split = 'true';
+  heroTitle.querySelectorAll(':scope > span').forEach(line => {
+   line.classList.add('hero-line');
+   const text = line.textContent;
+   const frag = document.createDocumentFragment();
+   for (const ch of text) {
+    if (ch === ' ') {
+     const sp = document.createElement('span');
+     sp.className = 'hero-space';
+     sp.textContent = '\u00A0';
+     frag.append(sp);
+    } else {
+     const span = document.createElement('span');
+     span.className = 'hero-char';
+     span.textContent = ch;
+     frag.append(span);
+    }
+   }
+   line.textContent = '';
+   line.append(frag);
+  });
+ }
 }
 
 function openDialogMotion(dialog, isMenu = false) {
@@ -471,11 +667,18 @@ function setupReveals() {
 function entrance() {
  if (reduced()) return;
  animate('.site-header', {opacity:[0,1], y:[-10,0]}, {duration:.58, ease});
- animate('.hero h1 span', {opacity:[0,1], y:[38,0], rotateX:[18,0], skewY:[2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.12}), ease}).then(() => {
-  document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = ''; span.style.transform = '';});
- });
- animate('.hero .arrow-link', {opacity:[0,1], y:[18,0]}, {duration:.64, delay:.38, ease});
- animate('.hero-portrait', {opacity:[0,1], y:[34,0], scale:[1.05,1]}, {duration:.96, delay:.10, ease});
+ const chars = document.querySelectorAll('.hero-char');
+ if (chars.length) {
+  animate(chars, {opacity:[0,1], y:[48,0], rotateX:[44,0]}, {duration:.78, delay:stagger(.028, {startDelay:.10}), ease}).then(() => {
+   chars.forEach(c => {c.style.transform = '';});
+  });
+ } else {
+  animate('.hero h1 span', {opacity:[0,1], y:[38,0], rotateX:[18,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.12}), ease}).then(() => {
+   document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = ''; span.style.transform = '';});
+  });
+ }
+ animate('.hero .arrow-link', {opacity:[0,1], y:[18,0]}, {duration:.64, delay:.45, ease});
+ animate('.hero-portrait', {opacity:[0,1], y:[36,0], scale:[1.06,1]}, {duration:.96, delay:.10, ease});
 }
 
 function setupInteractions() {
@@ -568,6 +771,100 @@ function setupInteractions() {
  document.querySelectorAll('.certificate-preview').forEach(card => bind3DTilt(card, card.querySelector('.certificate-frame'), 8, -6));
  document.querySelectorAll('.timeline-item').forEach(item => bind3DTilt(item, item, 3.2, -2));
  bind3DTilt(document.querySelector('#achievements .award-layout'), document.querySelector('.award-story'), 4, -2);
+
+ // Interactive magnetic wave on hero display name (hover sweep + click ripple).
+ const heroTitle = document.querySelector('#hero-title');
+ const heroChars = [...document.querySelectorAll('.hero-char')];
+ if (heroTitle && heroChars.length) {
+  let waveRaf = 0, lastX = 0, lastY = 0;
+  const applyWave = () => {
+   waveRaf = 0;
+   if (reduced() || !fine.matches) return;
+   for (const ch of heroChars) {
+    const r = ch.getBoundingClientRect();
+    const cx = r.left + r.width * .5, cy = r.top + r.height * .5;
+    const dist = Math.hypot(lastX - cx, lastY - cy);
+    const radius = 150;
+    const f = Math.max(0, 1 - dist / radius);
+    const lift = -(f * f * 13);
+    const sc = 1 + f * f * .11;
+    const rot = ((lastX - cx) / radius) * f * 6;
+    ch.style.transform = f > .01 ? `translate3d(0px, ${lift.toFixed(2)}px, 0px) scale(${sc.toFixed(3)}) rotate(${rot.toFixed(2)}deg)` : '';
+    ch.classList.toggle('is-lit', f > .42);
+   }
+  };
+  const resetName = () => {
+   cancelAnimationFrame(waveRaf); waveRaf = 0;
+   heroChars.forEach(ch => {ch.style.transform = ''; ch.classList.remove('is-lit');});
+  };
+  heroTitle.addEventListener('pointermove', e => {
+   if (reduced() || !fine.matches || e.pointerType === 'touch') return;
+   lastX = e.clientX; lastY = e.clientY;
+   if (!waveRaf) waveRaf = requestAnimationFrame(applyWave);
+  });
+  heroTitle.addEventListener('pointerleave', resetName);
+  heroTitle.addEventListener('click', () => {
+   if (reduced()) return;
+   animate(heroChars, {y:[0,-14,0], scale:[1,1.08,1]}, {duration:.52, delay:stagger(.022), ease}).then(() => {
+    heroChars.forEach(c => {c.style.transform = '';});
+   });
+  });
+  preference.addEventListener('change', () => {if (reduced()) resetName();});
+ }
+
+ // Interactive photo hover choreography: volumetric rim aura, 3D portrait zoom, directional light & click pulse.
+ const portraitHit = document.querySelector('.portrait-position');
+ const portraitImg = document.querySelector('.hero-portrait');
+ const portraitAura = document.querySelector('.portrait-aura');
+ if (portraitHit && portraitImg) {
+  let imgAnim;
+  const enterPortrait = () => {
+   if (reduced() || !fine.matches) return;
+   portraitHit.classList.add('is-hovered');
+   heroFieldRef?.setPortraitHover(true);
+   imgAnim?.stop();
+   imgAnim = motionAnimate(portraitImg, {scale:1.05, y:-8}, {type:'spring', stiffness:240, damping:20, mass:.7});
+  };
+  const movePortrait = e => {
+   if (reduced() || !fine.matches || e.pointerType === 'touch') return;
+   const r = portraitHit.getBoundingClientRect();
+   const nx = (e.clientX - r.left) / r.width - .5;
+   const ny = (e.clientY - r.top) / r.height - .5;
+   portraitAura?.style.setProperty('--px', `${(50 + nx * 56).toFixed(1)}%`);
+   portraitAura?.style.setProperty('--py', `${(48 + ny * 48).toFixed(1)}%`);
+   const sx = (-nx * 24).toFixed(1), sy = (14 - ny * 16).toFixed(1);
+   portraitImg.style.filter = `drop-shadow(${sx}px ${sy}px 30px rgba(38,144,255,.32)) drop-shadow(${(-sx*.65).toFixed(1)}px 10px 24px rgba(196,236,54,.20))`;
+  };
+  const leavePortrait = () => {
+   portraitHit.classList.remove('is-hovered');
+   heroFieldRef?.setPortraitHover(false);
+   portraitImg.style.filter = '';
+   imgAnim?.stop();
+   if (reduced()) {imgAnim?.cancel(); imgAnim = undefined; portraitImg.style.transform = ''; return;}
+   imgAnim = motionAnimate(portraitImg, {scale:1, y:0}, {type:'spring', stiffness:210, damping:22, mass:.75});
+  };
+  portraitHit.addEventListener('pointerenter', e => {if (e.pointerType !== 'touch') enterPortrait();});
+  portraitHit.addEventListener('pointermove', movePortrait);
+  portraitHit.addEventListener('pointerleave', leavePortrait);
+  portraitHit.addEventListener('pointerdown', e => {
+   if (reduced()) return;
+   const canvasEl = document.querySelector('.hero-field');
+   if (canvasEl && heroFieldRef) {
+    const cr = canvasEl.getBoundingClientRect();
+    heroFieldRef.pulse((e.clientX - cr.left) / cr.width, (e.clientY - cr.top) / cr.height);
+   }
+   imgAnim?.stop();
+   imgAnim = animate(portraitImg, {scale:[1.05,.99,1.06,1.045]}, {duration:.52, ease});
+  });
+  preference.addEventListener('change', () => {
+   if (reduced()) {
+    portraitHit.classList.remove('is-hovered');
+    portraitImg.style.filter = '';
+    imgAnim?.cancel(); imgAnim = undefined;
+    portraitImg.style.transform = '';
+   }
+  });
+ }
 
  // Top telemetry scroll-progress rail & frosted sticky header state.
  const siteHeader = document.querySelector('.site-header');
@@ -756,8 +1053,16 @@ function setupInteractions() {
 
 
 function setupBackground() {
+ const ambientCanvas = document.querySelector('.ambient-canvas');
+ const ambient = ambientCanvas ? createAmbientBackdrop(ambientCanvas) : null;
+ if (ambient) {
+  ambient.setReduced(reduced());
+  preference.addEventListener('change', () => ambient.setReduced(reduced()));
+ }
+
  const hero = document.querySelector('.hero'), canvas = hero.querySelector('.hero-field');
  const field = createNetworkField(canvas);
+ heroFieldRef = field;
  if (!field) {canvas.hidden = true; return;}
  const fine = matchMedia('(hover: hover) and (pointer: fine)');
  const initialRect = hero.getBoundingClientRect();
