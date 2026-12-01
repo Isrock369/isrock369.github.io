@@ -26,9 +26,10 @@ const certificates = [{
 // Only owner-supplied contact details and profile URLs. No inferred usernames.
 const contactEmail = 'moh.isrock182@gmail.com';
 const socialLinks = [
- { label: 'GitHub', url: 'https://github.com/Isrock369' },
- { label: 'LinkedIn', url: 'https://www.linkedin.com/in/moh-isro-ridzaul-karim-200086320/' },
- { label: 'Instagram', url: 'https://www.instagram.com/is_rockk/' }
+ { label: 'Email', icon: 'mail', meta: 'moh.isrock182@gmail.com', url: 'mailto:moh.isrock182@gmail.com', external: false },
+ { label: 'GitHub', icon: 'github', meta: '@Isrock369', url: 'https://github.com/Isrock369', external: true },
+ { label: 'LinkedIn', icon: 'linkedin', meta: 'Moh. Isro’ Ridzaul Karim', url: 'https://www.linkedin.com/in/moh-isro-ridzaul-karim-200086320/', external: true },
+ { label: 'Instagram', icon: 'instagram', meta: '@is_rockk', url: 'https://www.instagram.com/is_rockk/', external: true }
 ];
 
 // Local symbols live in index.html and work from disk without network requests.
@@ -37,17 +38,19 @@ function icon(name, extraClass = '') {
 }
 const projectIcons = {'miu-connect':'cpu','f1-history':'phone','f1-prediction':'chart','brantas':'water'};
 
-// A projected topographic network surface. Topology stays connected as the surface bends.
-// Canvas is decorative and always sits below the unchanged photograph.
+// A projected interactive topographic network surface behind the portrait.
+// Canvas is decorative, pointer-reactive, and sits below the unchanged photograph.
 function createNetworkField(canvas) {
  const ctx = canvas.getContext('2d', {alpha:true});
  if (!ctx) return null;
- let width=1,height=1,columns=30,rows=10,reveal=1,scroll=0,reduced=false,lastPhase=0;
+ let width=1,height=1,columns=30,rows=11,reveal=1,scroll=0,reduced=false,lastPhase=0;
  let targetX=.62,targetY=.45,pointerX=.62,pointerY=.45,engaged=0,targetEngaged=0;
  let velocity=0,targetVelocity=0;
  let lastDraw=0,slowFrames=0,lowPower=(navigator.hardwareConcurrency || 8)<=4;
  let points=[];
+ const pulses=[];
  const tau=Math.PI*2;
+
  function resize() {
   const rect=canvas.getBoundingClientRect();
   width=Math.max(1,rect.width);height=Math.max(1,rect.height);
@@ -55,86 +58,135 @@ function createNetworkField(canvas) {
   const dpr=Math.min(devicePixelRatio || 1,compact || lowPower ? 1.5 : 2);
   canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  columns=compact || lowPower ? 23 : 32;rows=compact || lowPower ? 7 : 11;
+  columns=compact || lowPower ? 24 : 34;rows=compact || lowPower ? 8 : 12;
   draw(lastPhase,true);
  }
+
  function project(u,v,phase) {
-  // A folded topographic ribbon; parallel contours flex with scroll velocity and pointer proximity.
-  const surge=Math.max(-1.2,Math.min(1.2,velocity));
-  const bend=u*tau+phase+surge*.35;
-  const twist=u*4.8+Math.sin(phase)*.55+surge*.22;
+  const surge=Math.max(-1.25,Math.min(1.25,velocity));
+  const bend=u*tau+phase*1.15+surge*.38;
+  const ripple=Math.sin(u*9.5-phase*1.7+v*2.2)*height*.028;
+  const twist=u*4.8+Math.sin(phase*.9)*.65+surge*.24;
   const expansion=1+scroll*.44+Math.abs(surge)*.06;
-  let x=(u-.5)*width*1.35*expansion;
-  let y=Math.sin(bend)*height*(.15+Math.abs(surge)*.025) + v*height*.23*Math.cos(twist);
-  const z=Math.cos(bend)*90+v*115*Math.sin(twist);
+  let x=(u-.5)*width*1.36*expansion;
+  let y=Math.sin(bend)*height*(.16+Math.abs(surge)*.025)+ripple+v*height*.24*Math.cos(twist);
+  const z=Math.cos(bend)*95+v*120*Math.sin(twist);
   const perspective=820/(820-z);
-  const rotation=-.28+Math.sin(phase)*.08-scroll*.18-surge*.045;
+  const rotation=-.26+Math.sin(phase*.85)*.10-scroll*.18-surge*.045;
   const px=(x*Math.cos(rotation)-y*Math.sin(rotation))*perspective+width*.57;
   const py=(x*Math.sin(rotation)+y*Math.cos(rotation))*perspective+height*.50+scroll*height*.16;
+
+  // Interactive pointer magnetic bend + local glow weight.
   const dx=px-pointerX*width,dy=py-pointerY*height;
-  const radius=Math.min(width,height)*.44;
-  const force=Math.exp(-(dx*dx+dy*dy)/(radius*radius))*engaged;
-  x=px+dx*force*.26;
-  y=py+dy*force*.26+Math.sin(u*10+phase)*force*18;
-  return {x,y:height*.56+(y-height*.56)*reveal,z,alpha:Math.max(.06,Math.min(.42,(z+160)/700))};
+  const distSq=dx*dx+dy*dy;
+  const radius=Math.min(width,height)*.42;
+  const proximity=Math.exp(-distSq/(radius*radius))*engaged;
+  x=px+dx*proximity*.28;
+  y=py+dy*proximity*.28+Math.sin(u*11+phase*1.4)*proximity*20;
+
+  // Interactive click shockwave ripples propagating through the mesh.
+  let shock=0;
+  for(let i=0;i<pulses.length;i++) {
+   const p=pulses[i];
+   const pdx=x-p.x*width,pdy=y-p.y*height;
+   const dist=Math.hypot(pdx,pdy);
+   const band=dist-p.radius;
+   const wave=Math.exp(-(band*band)/(68*68))*p.strength;
+   if(wave>.01&&dist>1) {
+    x+=(pdx/dist)*wave*24;
+    y+=(pdy/dist)*wave*24;
+    shock=Math.max(shock,wave);
+   }
+  }
+  return {x,y:height*.55+(y-height*.55)*reveal,z,glow:Math.min(1,proximity*1.1+shock),alpha:Math.max(.1,Math.min(.52,(z+180)/660))};
  }
- function path(nodes,alpha,color='159,180,176',lineWidth=.75) {
+
+ function path(nodes,alpha,color='159,180,176',lineWidth=.8) {
   if(nodes.length<2)return;
   ctx.beginPath();ctx.moveTo(nodes[0].x,nodes[0].y);
   for(let i=1;i<nodes.length;i++)ctx.lineTo(nodes[i].x,nodes[i].y);
   ctx.strokeStyle=`rgba(${color},${alpha*reveal})`;ctx.lineWidth=lineWidth;ctx.stroke();
  }
+
  function routePoint(route,position) {
   const index=Math.min(route.length-2,Math.floor(position));
   const fraction=position-index,a=route[index],b=route[index+1];
   return {x:a.x+(b.x-a.x)*fraction,y:a.y+(b.y-a.y)*fraction};
  }
+
  function draw(phase,force=false) {
   const now=performance.now(),delta=lastDraw ? now-lastDraw : 16.7;
   if(!force && lowPower && delta<31)return;
-  if(!force && delta>24 && delta<100)slowFrames++;
-  if(slowFrames>90)lowPower=true;
+  if(!force && delta>28 && delta<100)slowFrames++;
+  if(slowFrames>120)lowPower=true;
   const dt=Math.min(delta,48);
-  const smoothing=1-Math.exp(-dt/150);
+  const smoothing=1-Math.exp(-dt/130);
   pointerX+=(targetX-pointerX)*smoothing;pointerY+=(targetY-pointerY)*smoothing;
   engaged+=(targetEngaged-engaged)*smoothing;
   velocity+=(targetVelocity-velocity)*(1-Math.exp(-dt/140));
   targetVelocity*=Math.exp(-dt/180);
   if(Math.abs(targetVelocity)<.002)targetVelocity=0;
+
+  for(let i=pulses.length-1;i>=0;i--) {
+   pulses[i].radius+=dt*.52;
+   pulses[i].strength*=Math.exp(-dt/520);
+   if(pulses[i].strength<.02)pulses.splice(i,1);
+  }
+
   lastDraw=now;lastPhase=phase;
   ctx.clearRect(0,0,width,height);
   points=Array.from({length:rows+1},(_,r)=>Array.from({length:columns+1},(_,c)=>project(c/columns,(r/rows-.5)*2,phase)));
   const extent=Math.max(2,Math.ceil((columns+1)*reveal));
-  // Continuous contours supply topographic depth; cross-links preserve connected telemetry.
+
+  // Crisp topographic contour ridges & connected mesh lines.
   for(let r=0;r<=rows;r++) {
    const line=points[r].slice(0,extent);
-   const edge=r===0 || r===rows;
-   path(line,edge ? .44 : .12+r/rows*.11,edge ? '184,201,182' : '151,173,172',edge ? 1.05 : .65);
+   const edge=r===0 || r===rows || r===Math.floor(rows/2);
+   path(line,edge ? .56 : .18+r/rows*.14,edge ? '196,214,193' : '156,180,178',edge ? 1.15 : .75);
   }
-  for(let c=0;c<Math.min(extent,columns+1);c++)path(points.map(row=>row[c]),.09+(c/columns)*.12);
-  // Two routed transmissions traverse adjacent contours with velocity-reactive trails.
-  const boost=Math.min(1,Math.abs(velocity)*.6);
-  for(let routeIndex=0;routeIndex<2;routeIndex++) {
+  for(let c=0;c<Math.min(extent,columns+1);c++)path(points.map(row=>row[c]),.13+(c/columns)*.14);
+
+  // Illuminate interactive intersection nodes near pointer or click shockwave.
+  if(!reduced && reveal>.5 && (engaged>.04 || pulses.length)) {
+   for(let r=0;r<=rows;r++) {
+    for(let c=0;c<Math.min(extent,columns+1);c++) {
+     const pt=points[r][c];
+     if(pt.glow<.22)continue;
+     ctx.beginPath();ctx.arc(pt.x,pt.y,1.3+pt.glow*2.2,0,tau);
+     ctx.fillStyle=`rgba(210,226,186,${pt.glow*.72*reveal})`;ctx.fill();
+    }
+   }
+  }
+
+  // Three routed telemetry transmissions sweeping across the connected surface.
+  const boost=Math.min(1,Math.abs(velocity)*.65+engaged*.3);
+  const routes=[
+   {ratio:.26,offset:.00,speed:1.0,accent:'208,226,184',line:'192,212,174',dot:'#d4e6bc'},
+   {ratio:.54,offset:.37,speed:1.25,accent:'212,192,140',line:'188,174,136',dot:'#d8c48e'},
+   {ratio:.78,offset:.68,speed:.85,accent:'182,214,208',line:'160,192,188',dot:'#bde0da'}
+  ];
+  for(let ri=0;ri<routes.length;ri++) {
+   const cfg=routes[ri];
    const route=Array.from({length:columns+1},(_,c)=>{
-    const row=Math.min(rows,Math.max(0,Math.round(rows*(routeIndex ? .7 : .3))+Math.floor(c/8)%2));
+    const row=Math.min(rows,Math.max(0,Math.round(rows*cfg.ratio)+Math.floor(c/7)%2));
     return points[row][c];
    });
-   const accent=routeIndex ? '200,181,134' : '207,222,183';
-   path(route,.16,routeIndex ? '184,171,138' : '192,209,171',1);
-   if(reduced || reveal<.8)continue;
-   const position=((phase/tau*3+routeIndex*.47)%1)*(route.length-1);
-   const trailSegments=8+Math.round(boost*4);
+   path(route,.22,cfg.line,1.05);
+   if(reduced || reveal<.65)continue;
+   const position=((phase/tau*2.4*cfg.speed+cfg.offset)%1)*(route.length-1);
+   const trailSegments=9+Math.round(boost*4);
    for(let segment=0;segment<trailSegments;segment++) {
-    const end=position-segment*.16,start=end-.18;
+    const end=position-segment*.16,start=end-.19;
     if(start<0)continue;
-    path([routePoint(route,start),routePoint(route,end)],(.82+boost*.12)*(1-segment/trailSegments),accent,1.85);
+    path([routePoint(route,start),routePoint(route,end)],(.88+boost*.1)*(1-segment/trailSegments),cfg.accent,2.0);
    }
    const head=routePoint(route,position);
-   ctx.beginPath();ctx.arc(head.x,head.y,2.5,0,tau);ctx.fillStyle=routeIndex ? '#c8b586' : '#d0deb9';ctx.fill();
+   ctx.beginPath();ctx.arc(head.x,head.y,2.8,0,tau);ctx.fillStyle=cfg.dot;ctx.fill();
    const arrival=position%1;
-   if(arrival<.32){ctx.beginPath();ctx.arc(head.x,head.y,3+arrival*22,0,tau);ctx.strokeStyle=`rgba(${accent},${(.32-arrival)*1.15})`;ctx.lineWidth=.85;ctx.stroke();}
+   if(arrival<.38){ctx.beginPath();ctx.arc(head.x,head.y,3.5+arrival*24,0,tau);ctx.strokeStyle=`rgba(${cfg.accent},${(.38-arrival)*1.1})`;ctx.lineWidth=.95;ctx.stroke();}
   }
  }
+
  const observer=new ResizeObserver(resize);observer.observe(canvas);
  resize();
  return {
@@ -144,7 +196,8 @@ function createNetworkField(canvas) {
   setVelocity(value){if(!reduced)targetVelocity=Math.max(-1.5,Math.min(1.5,value));},
   setPointer(x,y){targetX=x;targetY=y;targetEngaged=1;},
   resetPointer(){targetEngaged=0;},
-  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;reveal=1;}},
+  pulse(x,y){if(!reduced){pulses.push({x,y,radius:6,strength:1});if(pulses.length>4)pulses.shift();}},
+  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;pulses.length=0;reveal=1;}},
   destroy(){observer.disconnect();ctx.clearRect(0,0,width,height);}
  };
 }
@@ -280,13 +333,13 @@ function setupInteractions() {
  });
 
  // Subtle magnetic pull on key focal controls for fine-pointer desktop interaction.
- document.querySelectorAll('.brand,.menu-button,.copy-email,.hero .arrow-link').forEach(control => {
+ document.querySelectorAll('.brand,.menu-button,.hero .arrow-link,.award-story .arrow-link').forEach(control => {
   let magnet;
   const move = event => {
    if (reduced() || !fine.matches || event.pointerType === 'touch' || document.body.classList.contains('modal-open')) return;
    const rect = control.getBoundingClientRect();
-   const dx = Math.max(-5, Math.min(5, ((event.clientX - rect.left) / rect.width - .5) * 10));
-   const dy = Math.max(-3.5, Math.min(3.5, ((event.clientY - rect.top) / rect.height - .5) * 7));
+   const dx = Math.max(-5.5, Math.min(5.5, ((event.clientX - rect.left) / rect.width - .5) * 11));
+   const dy = Math.max(-4, Math.min(4, ((event.clientY - rect.top) / rect.height - .5) * 8));
    magnet?.stop();
    magnet = motionAnimate(control, {transform:`translate(${dx}px, ${dy}px)`}, {type:'spring', stiffness:280, damping:20, mass:.45});
   };
@@ -307,6 +360,39 @@ function setupInteractions() {
     control.style.transform = '';
    }
   });
+ });
+
+ // Cursor-tracking radial spotlight on interactive rows and editorial cards.
+ document.querySelectorAll('.project-link,.social-link,.award-story,.certificate-preview').forEach(surface => {
+  surface.addEventListener('pointermove', event => {
+   if (reduced() || !fine.matches || event.pointerType === 'touch') return;
+   const rect = surface.getBoundingClientRect();
+   surface.style.setProperty('--mx', `${event.clientX - rect.left}px`);
+   surface.style.setProperty('--my', `${event.clientY - rect.top}px`);
+  });
+ });
+
+ // Tactile 3D tilt on certificate card frames on desktop hover.
+ document.querySelectorAll('.certificate-preview').forEach(card => {
+  const frameEl = card.querySelector('.certificate-frame');
+  if (!frameEl) return;
+  let tilt;
+  const move = event => {
+   if (reduced() || !fine.matches || event.pointerType === 'touch' || document.body.classList.contains('modal-open')) return;
+   const rect = card.getBoundingClientRect();
+   const rx = (((event.clientY - rect.top) / rect.height) - .5) * -7;
+   const ry = (((event.clientX - rect.left) / rect.width) - .5) * 7;
+   tilt?.stop();
+   tilt = motionAnimate(frameEl, {transform:`perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`}, {type:'spring', stiffness:220, damping:22, mass:.6});
+  };
+  const reset = () => {
+   tilt?.stop();
+   if (reduced()) {tilt?.cancel(); tilt = undefined; frameEl.style.transform = ''; return;}
+   tilt = motionAnimate(frameEl, {transform:'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)'}, {duration:.5, ease});
+  };
+  card.addEventListener('pointermove', move);
+  card.addEventListener('pointerleave', reset);
+  preference.addEventListener('change', () => {if (reduced()) {tilt?.cancel(); tilt = undefined; frameEl.style.transform = '';}});
  });
 
  // Top telemetry scroll-progress rail.
@@ -450,24 +536,38 @@ function setupBackground() {
  const field = createNetworkField(canvas);
  if (!field) {canvas.hidden = true; return;}
  const fine = matchMedia('(hover: hover) and (pointer: fine)');
- let clock, unfold, visible = false, first = true, phase = 0, revealProgress = 1;
+ const initialRect = hero.getBoundingClientRect();
+ let rafId = 0, lastTick = 0, visible = initialRect.bottom > 0 && initialRect.top < window.innerHeight;
+ let first = true, phase = 0, revealProgress = 1;
  let lastScrollY = window.scrollY, lastScrollTime = performance.now();
 
  function stopRendering() {
-  // JS-driven Motion pauses retain their ticker. Stop it entirely when not visible,
-  // preserving the phase so resuming never snaps the surface back to its start.
-  clock?.stop(); unfold?.stop(); clock = unfold = undefined;
+  if (rafId) {cancelAnimationFrame(rafId); rafId = 0;}
+  lastTick = 0;
+ }
+ function tick(now) {
+  rafId = 0;
+  const play = visible && !document.hidden && !reduced() && !document.body.classList.contains('modal-open');
+  if (!play) {lastTick = 0; return;}
+  const dt = lastTick ? Math.min(0.05, (now - lastTick) / 1000) : 0.016;
+  lastTick = now;
+  phase += dt * 0.58;
+  if (revealProgress < 1) {
+   revealProgress = Math.min(1, revealProgress + dt / 1.15);
+   field.setReveal(1 - Math.pow(1 - revealProgress, 3));
+  }
+  field.draw(phase);
+  rafId = requestAnimationFrame(tick);
  }
  function update() {
   const play = visible && !document.hidden && !reduced() && !document.body.classList.contains('modal-open');
   hero.dataset.backgroundMotion = reduced() ? 'static' : play ? 'running' : 'paused';
   if (!play) {stopRendering(); return;}
-  if (!clock) clock = motionAnimate(phase, phase + Math.PI * 2, {duration:22, repeat:Infinity, ease:'linear', onUpdate:value => {phase = value; field.draw(value);}});
-  if (revealProgress < 1 && !unfold) unfold = motionAnimate(revealProgress, 1, {duration:Math.max(.12, 1.7 * (1 - revealProgress)), ease, onUpdate:value => {revealProgress = value; field.setReveal(value);}});
+  if (!rafId) {lastTick = 0; rafId = requestAnimationFrame(tick);}
  }
  function configure() {
   stopRendering(); field.setReduced(reduced());
-  revealProgress = first && !reduced() ? 0 : 1;
+  revealProgress = first && !reduced() ? 0.15 : 1;
   field.setReveal(revealProgress); field.draw(phase, true);
   first = false; update();
  }
@@ -476,13 +576,18 @@ function setupBackground() {
   const rect = canvas.getBoundingClientRect();
   field.setPointer((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
  });
+ hero.addEventListener('pointerdown', event => {
+  if (reduced() || event.target.closest('a,button')) return;
+  const rect = canvas.getBoundingClientRect();
+  field.pulse((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
+ });
  hero.addEventListener('pointerleave', () => field.resetPointer());
  window.addEventListener('scroll', () => {
   if (!visible || reduced()) {lastScrollY = window.scrollY; lastScrollTime = performance.now(); return;}
   const now = performance.now(), dt = Math.max(12, now - lastScrollTime);
   const delta = window.scrollY - lastScrollY;
   lastScrollY = window.scrollY; lastScrollTime = now;
-  field.setVelocity(delta / dt * .8);
+  field.setVelocity(delta / dt * .95);
  }, {passive:true});
  const viewport = new IntersectionObserver(([entry]) => {visible = entry.isIntersecting; update();}); viewport.observe(hero);
  const modalObserver = new MutationObserver(update); modalObserver.observe(document.body, {attributes:true, attributeFilter:['class']});
@@ -529,14 +634,25 @@ $$('[data-project]').forEach(button=>button.addEventListener('click',()=>{
  $('#project-detail').innerHTML=`<span class="eyebrow">${escapeHTML(p.label)}</span><h2 id="detail-title">${escapeHTML(p.title)}</h2><p>${escapeHTML(p.description)}</p>${tags(p.tags)}<dl class="detail-facts"><div><dt>Contribution</dt><dd>${escapeHTML(p.contribution)}</dd></div><div><dt>Status</dt><dd>${escapeHTML(p.scope)}</dd></div></dl>${linksMarkup}`;
  openDialog($('#project-dialog'),button);
 }));
+const filterBar=$('.project-filters');
+const filterIndicator=document.createElement('span');filterIndicator.className='filter-indicator';filterIndicator.setAttribute('aria-hidden','true');
+filterBar?.append(filterIndicator);
+function positionFilterIndicator() {
+ const active=filterBar?.querySelector('[aria-pressed="true"]');
+ if(!active||!filterIndicator)return;
+ filterIndicator.style.width=`${active.offsetWidth}px`;
+ filterIndicator.style.transform=`translate3d(${active.offsetLeft}px, ${active.offsetTop + active.offsetHeight - 1}px, 0)`;
+}
 function setProjectFilter(filter, animateChange=false) {
  const rows=$$('.project-spread');
  rows.forEach(row=>row.hidden=filter!=='all'&&row.dataset.category!==filter);
  $$('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===filter)));
  const visible=rows.filter(row=>!row.hidden);$('#project-count').textContent=`${visible.length} projects`;
+ positionFilterIndicator();
  if(animateChange&&!reduced())animate(visible,{opacity:[0,1],y:[18,0],clipPath:['inset(0 0 20% 0)','inset(0 0 0% 0)']},{duration:.42,delay:stagger(.045),ease});
 }
 $$('[data-filter]').forEach(button=>button.addEventListener('click',()=>setProjectFilter(button.dataset.filter,true)));setProjectFilter('all');
+window.addEventListener('resize',positionFilterIndicator,{passive:true});
 
 // Display only owner-supplied, verified certificate pages.
 $('#certificate-empty').hidden=certificates.length>0;
@@ -569,24 +685,15 @@ if(certificates.length) {
  });
 }
 
-$('#contact-links').innerHTML=socialLinks.map(link=>`<a class="social-link" href="${escapeHTML(link.url)}" target="_blank" rel="noopener noreferrer"><span class="social-label">${icon(link.label.toLowerCase())}<span>${escapeHTML(link.label)}</span></span>${icon('arrow-up-right','link-arrow')}<span class="sr-only"> (opens in a new tab)</span></a>`).join('');
-
-const copyButton=$('.copy-email');
-if(copyButton&&contactEmail){
- let copyTimer;
- copyButton.addEventListener('click',async()=>{
-  const value=copyButton.dataset.copy||contactEmail;
-  let copied=false;
-  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);copied=true;}}catch{}
-  if(!copied){const field=document.createElement('textarea');field.value=value;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();try{copied=document.execCommand('copy');}catch{}field.remove();}
-  clearTimeout(copyTimer);
-  copyButton.textContent=copied?'Copied':'Email ready';
-  $('#copy-status').textContent=copied?'Email address copied to clipboard.':'Unable to copy automatically.';
-  copyTimer=setTimeout(()=>{copyButton.textContent='Copy';},2000);
- });
-}
+$('#contact-links').innerHTML=socialLinks.map(link=>{
+ const attrs=link.external?' target="_blank" rel="noopener noreferrer"':'';
+ const sr=link.external?'<span class="sr-only"> (opens in a new tab)</span>':'';
+ const meta=link.meta?`<span class="social-meta">${escapeHTML(link.meta)}</span>`:'';
+ return `<a class="social-link" href="${escapeHTML(link.url)}"${attrs}><span class="social-label">${icon(link.icon||link.label.toLowerCase())}<span>${escapeHTML(link.label)}</span></span>${meta}${icon('arrow-up-right','link-arrow')}${sr}</a>`;
+}).join('');
 
 setupKineticText();setupReveals();setupInteractions();setupBackground();entrance();
+requestAnimationFrame(positionFilterIndicator);
 const activeSection=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){$$('nav a').forEach(link=>{if(link.hash===`#${entry.target.id}`)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});}}),{rootMargin:'-15% 0px -65% 0px'});
 $$('main section[id]').forEach(section=>activeSection.observe(section));
 
