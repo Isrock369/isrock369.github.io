@@ -26,10 +26,10 @@ const certificates = [{
 // Only owner-supplied contact details and profile URLs. No inferred usernames.
 const contactEmail = 'moh.isrock182@gmail.com';
 const socialLinks = [
- { label: 'Email', icon: 'mail', meta: 'moh.isrock182@gmail.com', url: 'mailto:moh.isrock182@gmail.com', external: false },
- { label: 'GitHub', icon: 'github', meta: '@Isrock369', url: 'https://github.com/Isrock369', external: true },
- { label: 'LinkedIn', icon: 'linkedin', meta: 'Moh. Isro’ Ridzaul Karim', url: 'https://www.linkedin.com/in/moh-isro-ridzaul-karim-200086320/', external: true },
- { label: 'Instagram', icon: 'instagram', meta: '@is_rockk', url: 'https://www.instagram.com/is_rockk/', external: true }
+ { label: 'Email', icon: 'mail', url: 'mailto:moh.isrock182@gmail.com', external: false },
+ { label: 'GitHub', icon: 'github', url: 'https://github.com/Isrock369', external: true },
+ { label: 'LinkedIn', icon: 'linkedin', url: 'https://www.linkedin.com/in/moh-isro-ridzaul-karim-200086320/', external: true },
+ { label: 'Instagram', icon: 'instagram', url: 'https://www.instagram.com/is_rockk/', external: true }
 ];
 
 // Local symbols live in index.html and work from disk without network requests.
@@ -301,11 +301,10 @@ function setupReveals() {
 function entrance() {
  if (reduced()) return;
  animate('.site-header', {opacity:[0,1], y:[-10,0]}, {duration:.58, ease});
- animate('.hero-kicker', {opacity:[0,1], y:[16,0]}, {duration:.65, delay:.07, ease});
- animate('.hero h1 span', {opacity:[0,1], y:[36,0], skewY:[2.2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.14}), ease}).then(() => {
+ animate('.hero h1 span', {opacity:[0,1], y:[36,0], skewY:[2.2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.12}), ease}).then(() => {
   document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = '';});
  });
- animate('.hero .arrow-link', {opacity:[0,1], y:[16,0]}, {duration:.64, delay:.42, ease});
+ animate('.hero .arrow-link', {opacity:[0,1], y:[16,0]}, {duration:.64, delay:.38, ease});
  animate('.hero-portrait', {opacity:[0,1], y:[32,0], scale:[1.045,1]}, {duration:.96, delay:.10, ease});
 }
 
@@ -395,7 +394,52 @@ function setupInteractions() {
   preference.addEventListener('change', () => {if (reduced()) {tilt?.cancel(); tilt = undefined; frameEl.style.transform = '';}});
  });
 
- // Top telemetry scroll-progress rail.
+ // Top telemetry scroll-progress rail & frosted sticky header state.
+ const siteHeader = document.querySelector('.site-header');
+ const syncHeader = () => siteHeader?.classList.toggle('is-scrolled', window.scrollY > 36);
+ syncHeader();
+ window.addEventListener('scroll', syncHeader, {passive:true});
+
+ // Scroll-activated word-by-word reading highlight across About paragraphs.
+ const aboutParagraphs = [...document.querySelectorAll('.about-text p')];
+ const litWords = [];
+ aboutParagraphs.forEach(p => {
+  const words = p.textContent.trim().split(/\s+/);
+  const frag = document.createDocumentFragment();
+  words.forEach((word, index) => {
+   const span = document.createElement('span');
+   span.className = 'lit-word';
+   span.textContent = word;
+   if (reduced()) span.style.opacity = '1';
+   litWords.push(span);
+   frag.append(span);
+   if (index < words.length - 1) frag.append(' ');
+  });
+  p.textContent = '';
+  p.append(frag);
+ });
+ let stopReading = () => {};
+ function configureReading() {
+  stopReading(); stopReading = () => {};
+  if (!litWords.length) return;
+  if (reduced()) {
+   litWords.forEach(w => {w.style.opacity = '1';});
+   return;
+  }
+  const aboutTarget = document.querySelector('#about');
+  if (!aboutTarget) return;
+  const total = litWords.length;
+  stopReading = window.Motion.scroll(progress => {
+   const head = progress * (total + 8);
+   for (let i = 0; i < total; i++) {
+    const level = Math.max(.28, Math.min(1, (head - i) / 5));
+    litWords[i].style.opacity = level.toFixed(2);
+   }
+  }, {target: aboutTarget, offset: ['start 82%', 'end 52%']});
+ }
+ configureReading();
+ preference.addEventListener('change', configureReading);
+
  const progressBar = document.querySelector('.scroll-progress');
  let stopProgress = () => {};
  function configureProgress() {
@@ -688,8 +732,7 @@ if(certificates.length) {
 $('#contact-links').innerHTML=socialLinks.map(link=>{
  const attrs=link.external?' target="_blank" rel="noopener noreferrer"':'';
  const sr=link.external?'<span class="sr-only"> (opens in a new tab)</span>':'';
- const meta=link.meta?`<span class="social-meta">${escapeHTML(link.meta)}</span>`:'';
- return `<a class="social-link" href="${escapeHTML(link.url)}"${attrs}><span class="social-label">${icon(link.icon||link.label.toLowerCase())}<span>${escapeHTML(link.label)}</span></span>${meta}${icon('arrow-up-right','link-arrow')}${sr}</a>`;
+ return `<a class="social-link" href="${escapeHTML(link.url)}"${attrs}><span class="social-label">${icon(link.icon||link.label.toLowerCase())}<span>${escapeHTML(link.label)}</span></span>${icon('arrow-up-right','link-arrow')}${sr}</a>`;
 }).join('');
 
 setupKineticText();setupReveals();setupInteractions();setupBackground();entrance();
