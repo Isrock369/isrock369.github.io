@@ -63,14 +63,14 @@ function createNetworkField(canvas) {
   const surge=Math.max(-1.2,Math.min(1.2,velocity));
   const bend=u*tau+phase+surge*.35;
   const twist=u*4.8+Math.sin(phase)*.55+surge*.22;
-  const expansion=1+scroll*.34+Math.abs(surge)*.06;
+  const expansion=1+scroll*.44+Math.abs(surge)*.06;
   let x=(u-.5)*width*1.35*expansion;
   let y=Math.sin(bend)*height*(.15+Math.abs(surge)*.025) + v*height*.23*Math.cos(twist);
   const z=Math.cos(bend)*90+v*115*Math.sin(twist);
   const perspective=820/(820-z);
-  const rotation=-.28+Math.sin(phase)*.08-scroll*.14-surge*.045;
+  const rotation=-.28+Math.sin(phase)*.08-scroll*.18-surge*.045;
   const px=(x*Math.cos(rotation)-y*Math.sin(rotation))*perspective+width*.57;
-  const py=(x*Math.sin(rotation)+y*Math.cos(rotation))*perspective+height*.50+scroll*height*.10;
+  const py=(x*Math.sin(rotation)+y*Math.cos(rotation))*perspective+height*.50+scroll*height*.16;
   const dx=px-pointerX*width,dy=py-pointerY*height;
   const radius=Math.min(width,height)*.44;
   const force=Math.exp(-(dx*dx+dy*dy)/(radius*radius))*engaged;
@@ -194,7 +194,7 @@ function wrapRollText(target) {
 }
 
 function setupKineticText() {
- document.querySelectorAll('.desktop-nav a,#menu-dialog nav a,.filters button,.hero .arrow-link,.award-story .arrow-link,.site-footer>a:last-child,.project-link>span:first-child,.social-label>span').forEach(wrapRollText);
+ document.querySelectorAll('.desktop-nav a,#menu-dialog nav a,.filters button,.hero .arrow-link,.award-story .arrow-link,.project-link>span:first-child,.social-label>span').forEach(wrapRollText);
 }
 
 function openDialogMotion(dialog, isMenu = false) {
@@ -280,7 +280,7 @@ function setupInteractions() {
  });
 
  // Subtle magnetic pull on key focal controls for fine-pointer desktop interaction.
- document.querySelectorAll('.brand,.menu-button,.background-toggle,.copy-email,.hero .arrow-link').forEach(control => {
+ document.querySelectorAll('.brand,.menu-button,.copy-email,.hero .arrow-link').forEach(control => {
   let magnet;
   const move = event => {
    if (reduced() || !fine.matches || event.pointerType === 'touch' || document.body.classList.contains('modal-open')) return;
@@ -329,22 +329,40 @@ function setupInteractions() {
  const portrait = document.querySelector('.portrait-response');
  const frame = document.querySelector('.portrait-position');
  const copy = document.querySelector('.hero-type');
+ const projectsSection = document.querySelector('#projects');
+ const projectsHead = document.querySelector('.projects .section-heading');
+ const projectFilters = document.querySelector('.project-filters');
+ const projectList = document.querySelector('#project-list');
  const aboutSection = document.querySelector('#about');
- const aboutGrid = document.querySelector('.about-grid');
+ const aboutHead = document.querySelector('.about-head');
+ const aboutText = document.querySelector('.about-text');
+ const educationSection = document.querySelector('#education');
+ const educationHead = document.querySelector('#education .journey-head');
+ const educationTimeline = document.querySelector('#education .timeline');
+ const experienceSection = document.querySelector('#experience');
+ const experienceHead = document.querySelector('#experience .journey-head');
+ const experienceTimeline = document.querySelector('#experience .timeline');
  const achievementsSection = document.querySelector('#achievements');
+ const awardHeading = document.querySelector('.award-heading');
  const awardWord = document.querySelector('.award-result > span');
+ const awardStory = document.querySelector('.award-story');
  const certificatesSection = document.querySelector('#certificates');
+ const certificateHeading = document.querySelector('.certificate-heading');
  const certificateGallery = document.querySelector('#certificate-gallery');
+ const contactSection = document.querySelector('#contact');
+ const contactTop = document.querySelector('.contact-top');
+ const contactBody = document.querySelector('.contact-body');
  const desktop = matchMedia('(min-width: 901px) and (hover: hover) and (pointer: fine)');
  let cleanup = () => {};
 
  function configureParallax() {
   cleanup(); cleanup = () => {};
-  for (const el of [frame, copy, portrait, aboutGrid, awardWord, certificateGallery]) {
+  const certImages = [...document.querySelectorAll('.certificate-frame img')];
+  for (const el of [frame, copy, portrait, projectsHead, projectFilters, projectList, aboutHead, aboutText, educationHead, educationTimeline, experienceHead, experienceTimeline, awardHeading, awardWord, awardStory, certificateHeading, certificateGallery, contactTop, contactBody, ...certImages]) {
    if (el) el.style.transform = '';
   }
   copy.style.opacity = '1';
-  if (reduced() || !desktop.matches) return;
+  if (reduced()) return;
 
   // Separate elements own scroll, entrance and pointer transforms to avoid conflicts.
   const stops = [];
@@ -355,38 +373,69 @@ function setupInteractions() {
    stops.push(() => {stop(); anim.stop(); el.style.transform = '';});
   };
 
-  bindScroll(frame, {y:[0,-62], scale:[1,.93]}, hero, ['start start','end start']);
-  const copyScroll = motionAnimate(copy, {y:[0,-46], opacity:[1,.32]}, {ease:'linear'});
-  const stopCopy = window.Motion.scroll(copyScroll, {target:hero, offset:['start start','end start']});
-  stops.push(() => {stopCopy(); copyScroll.stop(); copy.style.transform = ''; copy.style.opacity = '1';});
+  if (desktop.matches) {
+   // Multi-layer hero depth + pointer follow.
+   bindScroll(frame, {y:[0,-104], scale:[1,.90]}, hero, ['start start','end start']);
+   const copyScroll = motionAnimate(copy, {y:[0,-64], opacity:[1,.22]}, {ease:'linear'});
+   const stopCopy = window.Motion.scroll(copyScroll, {target:hero, offset:['start start','end start']});
+   stops.push(() => {stopCopy(); copyScroll.stop(); copy.style.transform = ''; copy.style.opacity = '1';});
 
-  // Continuous motorsport-inspired scroll depth on dedicated non-reveal layers.
-  bindScroll(aboutGrid, {y:[18,-14]}, aboutSection, ['start end','end start']);
-  bindScroll(awardWord, {y:[20,-20], scale:[.96,1.03]}, achievementsSection, ['start end','end start']);
-  bindScroll(certificateGallery, {y:[20,-14]}, certificatesSection, ['start end','end start']);
+   // Full-page counter-speed parallax across every section.
+   bindScroll(projectsHead, {y:[30,-26]}, projectsSection, ['start end','end start']);
+   bindScroll(projectFilters, {y:[20,-16]}, projectsSection, ['start end','end start']);
+   bindScroll(projectList, {y:[46,-28]}, projectsSection, ['start end','end start']);
 
-  let raf = 0, x = 0, y = 0, follow;
-  const move = event => {
-   if (event.pointerType === 'touch' || document.hidden || document.body.classList.contains('modal-open')) return;
-   const rect = hero.getBoundingClientRect();
-   x = Math.max(-14, Math.min(14, ((event.clientX - rect.left) / rect.width - .5) * 28));
-   y = Math.max(-7, Math.min(7, ((event.clientY - rect.top) / rect.height - .5) * 14));
-   if (!raf) raf = requestAnimationFrame(() => {
-    raf = 0; follow?.stop();
-    follow = motionAnimate(portrait, {transform:`translate(${x}px, ${y}px)`}, {type:'spring', stiffness:105, damping:21, mass:.78});
-   });
-  };
-  const reset = () => {
-   cancelAnimationFrame(raf); raf = 0; follow?.stop();
-   follow = motionAnimate(portrait, {transform:'translate(0px, 0px)'}, {duration:.58, ease});
-  };
-  hero.addEventListener('pointermove', move);
-  hero.addEventListener('pointerleave', reset);
-  cleanup = () => {
-   stops.forEach(fn => fn());
-   cancelAnimationFrame(raf); follow?.cancel();
-   hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', reset);
-  };
+   bindScroll(aboutHead, {y:[-32,44]}, aboutSection, ['start end','end start']);
+   bindScroll(aboutText, {y:[44,-38]}, aboutSection, ['start end','end start']);
+
+   bindScroll(educationHead, {y:[-22,28]}, educationSection, ['start end','end start']);
+   bindScroll(educationTimeline, {y:[32,-26]}, educationSection, ['start end','end start']);
+
+   bindScroll(experienceHead, {y:[-26,34]}, experienceSection, ['start end','end start']);
+   bindScroll(experienceTimeline, {y:[42,-30]}, experienceSection, ['start end','end start']);
+
+   bindScroll(awardHeading, {y:[22,-22]}, achievementsSection, ['start end','end start']);
+   bindScroll(awardWord, {y:[52,-52], scale:[.91,1.07]}, achievementsSection, ['start end','end start']);
+   bindScroll(awardStory, {y:[-20,32]}, achievementsSection, ['start end','end start']);
+
+   bindScroll(certificateHeading, {y:[-18,26]}, certificatesSection, ['start end','end start']);
+   bindScroll(certificateGallery, {y:[54,-42]}, certificatesSection, ['start end','end start']);
+   certImages.forEach(img => bindScroll(img, {scale:[1.09,1], y:[-12,12]}, certificatesSection, ['start end','end start']));
+
+   bindScroll(contactTop, {y:[-22,24]}, contactSection, ['start end','end start']);
+   bindScroll(contactBody, {y:[40,-18]}, contactSection, ['start end','end start']);
+
+   let raf = 0, x = 0, y = 0, follow;
+   const move = event => {
+    if (event.pointerType === 'touch' || document.hidden || document.body.classList.contains('modal-open')) return;
+    const rect = hero.getBoundingClientRect();
+    x = Math.max(-14, Math.min(14, ((event.clientX - rect.left) / rect.width - .5) * 28));
+    y = Math.max(-7, Math.min(7, ((event.clientY - rect.top) / rect.height - .5) * 14));
+    if (!raf) raf = requestAnimationFrame(() => {
+     raf = 0; follow?.stop();
+     follow = motionAnimate(portrait, {transform:`translate(${x}px, ${y}px)`}, {type:'spring', stiffness:105, damping:21, mass:.78});
+    });
+   };
+   const reset = () => {
+    cancelAnimationFrame(raf); raf = 0; follow?.stop();
+    follow = motionAnimate(portrait, {transform:'translate(0px, 0px)'}, {duration:.58, ease});
+   };
+   hero.addEventListener('pointermove', move);
+   hero.addEventListener('pointerleave', reset);
+   cleanup = () => {
+    stops.forEach(fn => fn());
+    cancelAnimationFrame(raf); follow?.cancel();
+    hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', reset);
+   };
+  } else {
+   // Gentle vertical scroll depth on compact/touch viewports; hero copy stays full opacity.
+   bindScroll(frame, {y:[0,-36]}, hero, ['start start','end start']);
+   bindScroll(projectList, {y:[18,-14]}, projectsSection, ['start end','end start']);
+   bindScroll(awardWord, {y:[26,-26], scale:[.95,1.04]}, achievementsSection, ['start end','end start']);
+   bindScroll(certificateGallery, {y:[24,-18]}, certificatesSection, ['start end','end start']);
+   certImages.forEach(img => bindScroll(img, {scale:[1.07,1], y:[-8,8]}, certificatesSection, ['start end','end start']));
+   cleanup = () => { stops.forEach(fn => fn()); };
+  }
  }
  configureParallax();
  desktop.addEventListener('change', configureParallax);
@@ -398,11 +447,10 @@ function setupInteractions() {
 
 function setupBackground() {
  const hero = document.querySelector('.hero'), canvas = hero.querySelector('.hero-field');
- const toggle = hero.querySelector('.background-toggle');
  const field = createNetworkField(canvas);
  if (!field) {canvas.hidden = true; return;}
  const fine = matchMedia('(hover: hover) and (pointer: fine)');
- let clock, unfold, visible = false, paused = false, first = true, phase = 0, revealProgress = 1;
+ let clock, unfold, visible = false, first = true, phase = 0, revealProgress = 1;
  let lastScrollY = window.scrollY, lastScrollTime = performance.now();
 
  function stopRendering() {
@@ -411,31 +459,26 @@ function setupBackground() {
   clock?.stop(); unfold?.stop(); clock = unfold = undefined;
  }
  function update() {
-  const play = visible && !document.hidden && !paused && !reduced() && !document.body.classList.contains('modal-open');
+  const play = visible && !document.hidden && !reduced() && !document.body.classList.contains('modal-open');
   hero.dataset.backgroundMotion = reduced() ? 'static' : play ? 'running' : 'paused';
   if (!play) {stopRendering(); return;}
   if (!clock) clock = motionAnimate(phase, phase + Math.PI * 2, {duration:22, repeat:Infinity, ease:'linear', onUpdate:value => {phase = value; field.draw(value);}});
   if (revealProgress < 1 && !unfold) unfold = motionAnimate(revealProgress, 1, {duration:Math.max(.12, 1.7 * (1 - revealProgress)), ease, onUpdate:value => {revealProgress = value; field.setReveal(value);}});
  }
  function configure() {
-  stopRendering(); field.setReduced(reduced()); toggle.hidden = reduced();
+  stopRendering(); field.setReduced(reduced());
   revealProgress = first && !reduced() ? 0 : 1;
   field.setReveal(revealProgress); field.draw(phase, true);
   first = false; update();
  }
- toggle.addEventListener('click', () => {
-  paused = !paused; toggle.dataset.paused = String(paused);
-  toggle.title = paused ? 'Resume background animation' : 'Pause background animation';
-  toggle.setAttribute('aria-label', toggle.title); update();
- });
  hero.addEventListener('pointermove', event => {
-  if (!fine.matches || event.pointerType === 'touch' || reduced() || paused) return;
+  if (!fine.matches || event.pointerType === 'touch' || reduced()) return;
   const rect = canvas.getBoundingClientRect();
   field.setPointer((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
  });
  hero.addEventListener('pointerleave', () => field.resetPointer());
  window.addEventListener('scroll', () => {
-  if (!visible || reduced() || paused) {lastScrollY = window.scrollY; lastScrollTime = performance.now(); return;}
+  if (!visible || reduced()) {lastScrollY = window.scrollY; lastScrollTime = performance.now(); return;}
   const now = performance.now(), dt = Math.max(12, now - lastScrollTime);
   const delta = window.scrollY - lastScrollY;
   lastScrollY = window.scrollY; lastScrollTime = now;
@@ -505,12 +548,14 @@ if(certificates.length) {
  certificates.forEach(c=>{
   const button=document.createElement('button');button.className='certificate-preview';button.dataset.category=c.category;
   button.setAttribute('aria-haspopup','dialog');
+  const frame=document.createElement('span');frame.className='certificate-frame';
   const image=document.createElement('img');image.src=c.image;image.alt=`${c.title} — ${c.recipient}`;
   image.width=c.width;image.height=c.height;image.loading='lazy';image.decoding='async';
+  frame.append(image);
   const title=document.createElement('span');title.className='certificate-label';title.textContent=c.title;
   const description=document.createElement('span');description.className='certificate-caption';description.textContent=c.description;
   if(c.descriptionLang)description.lang=c.descriptionLang;
-  button.append(image,title,description);
+  button.append(frame,title,description);
   button.addEventListener('click',()=>{
    $('#certificate-title').textContent=c.title;
    const fullImage=$('#certificate-image');fullImage.src=c.image;fullImage.alt=`${c.title} — ${c.recipient} — ${c.description}`;fullImage.width=c.width;fullImage.height=c.height;
