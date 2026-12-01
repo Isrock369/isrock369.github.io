@@ -17,12 +17,14 @@ const skillGroups = [
 const certificates = [{
  id:'oase-2026',title:'OASE III 2026',category:'Competition',
  description:'Juara I · Ekoteologi: Tata Kelola Limbah dan Lingkungan Hidup',
+ descriptionLang:'id',
  recipient:"Moh Isro' Ridzaul Karim",sourcePage:1,
  image:'assets/certificates/oase-2026-isro-karim.webp',
  pdf:'assets/certificates/oase-2026-isro-karim.pdf',width:1800,height:1308
 }];
 
-// Only owner-supplied profile URLs. No inferred usernames.
+// Only owner-supplied contact details and profile URLs. No inferred usernames.
+const contactEmail = 'moh.isrock182@gmail.com';
 const socialLinks = [
  { label: 'GitHub', url: 'https://github.com/Isrock369' },
  { label: 'LinkedIn', url: 'https://www.linkedin.com/in/moh-isro-ridzaul-karim-200086320/' },
@@ -328,7 +330,8 @@ $$('#menu-dialog nav a').forEach(a=>a.addEventListener('click',e=>{
 $('#project-list').innerHTML=projects.map((p,i)=>`<article class="project-spread reveal" data-category="${p.category}"><h3 class="project-copy"><button class="project-link" data-project="${i}" aria-haspopup="dialog"><span>${escapeHTML(p.title)}</span><span class="project-category">${icon(projectIcons[p.id])}${escapeHTML(p.label)}</span>${icon('arrow-up-right','project-arrow')}</button></h3></article>`).join('');
 $$('[data-project]').forEach(button=>button.addEventListener('click',()=>{
  const p=projects[Number(button.dataset.project)];
- $('#project-detail').innerHTML=`<span class="eyebrow">${escapeHTML(p.label)}</span><h2 id="detail-title">${escapeHTML(p.title)}</h2><p>${escapeHTML(p.description)}</p>${tags(p.tags)}<dl class="detail-facts"><div><dt>Contribution</dt><dd>${escapeHTML(p.contribution)}</dd></div><div><dt>Status</dt><dd>${escapeHTML(p.scope)}</dd></div></dl>`;
+ const linksMarkup=p.links?.length?`<div class="detail-links">${p.links.map(l=>`<a class="arrow-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} ${icon('arrow-up-right','link-arrow')}<span class="sr-only"> (opens in a new tab)</span></a>`).join('')}</div>`:'';
+ $('#project-detail').innerHTML=`<span class="eyebrow">${escapeHTML(p.label)}</span><h2 id="detail-title">${escapeHTML(p.title)}</h2><p>${escapeHTML(p.description)}</p>${tags(p.tags)}<dl class="detail-facts"><div><dt>Contribution</dt><dd>${escapeHTML(p.contribution)}</dd></div><div><dt>Status</dt><dd>${escapeHTML(p.scope)}</dd></div></dl>${linksMarkup}`;
  openDialog($('#project-dialog'),button);
 }));
 function setProjectFilter(filter, animateChange=false) {
@@ -354,11 +357,13 @@ if(certificates.length) {
   image.width=c.width;image.height=c.height;image.loading='lazy';image.decoding='async';
   const title=document.createElement('span');title.className='certificate-label';title.textContent=c.title;
   const description=document.createElement('span');description.className='certificate-caption';description.textContent=c.description;
+  if(c.descriptionLang)description.lang=c.descriptionLang;
   button.append(image,title,description);
   button.addEventListener('click',()=>{
    $('#certificate-title').textContent=c.title;
    const fullImage=$('#certificate-image');fullImage.src=c.image;fullImage.alt=`${c.title} — ${c.recipient} — ${c.description}`;fullImage.width=c.width;fullImage.height=c.height;
-   $('#certificate-description').textContent=`${c.recipient} · ${c.description}`;
+   const descEl=$('#certificate-description');descEl.textContent=`${c.recipient} · ${c.description}`;
+   if(c.descriptionLang)descEl.lang=c.descriptionLang;else descEl.removeAttribute('lang');
    const download=$('#certificate-download');download.hidden=!c.pdf;
    if(c.pdf){download.href=c.pdf;download.download=c.pdf.split('/').pop();}else download.removeAttribute('href');
    openDialog($('#certificate-dialog'),button);
@@ -368,6 +373,21 @@ if(certificates.length) {
 }
 
 $('#contact-links').innerHTML=socialLinks.map(link=>`<a class="social-link" href="${escapeHTML(link.url)}" target="_blank" rel="noopener noreferrer"><span class="social-label">${icon(link.label.toLowerCase())}<span>${escapeHTML(link.label)}</span></span>${icon('arrow-up-right','link-arrow')}<span class="sr-only"> (opens in a new tab)</span></a>`).join('');
+
+const copyButton=$('.copy-email');
+if(copyButton&&contactEmail){
+ let copyTimer;
+ copyButton.addEventListener('click',async()=>{
+  const value=copyButton.dataset.copy||contactEmail;
+  let copied=false;
+  try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);copied=true;}}catch{}
+  if(!copied){const field=document.createElement('textarea');field.value=value;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();try{copied=document.execCommand('copy');}catch{}field.remove();}
+  clearTimeout(copyTimer);
+  copyButton.textContent=copied?'Copied':'Email ready';
+  $('#copy-status').textContent=copied?'Email address copied to clipboard.':'Unable to copy automatically.';
+  copyTimer=setTimeout(()=>{copyButton.textContent='Copy';},2000);
+ });
+}
 
 setupReveals();setupInteractions();setupBackground();entrance();
 const activeSection=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){$$('nav a').forEach(link=>{if(link.hash===`#${entry.target.id}`)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});}}),{rootMargin:'-15% 0px -65% 0px'});
