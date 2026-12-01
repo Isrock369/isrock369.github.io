@@ -38,18 +38,72 @@ function icon(name, extraClass = '') {
 }
 const projectIcons = {'miu-connect':'cpu','f1-history':'phone','f1-prediction':'chart','brantas':'water'};
 
-// A projected interactive topographic network surface behind the portrait.
-// Canvas is decorative, pointer-reactive, and sits below the unchanged photograph.
+// Interactive 3D projected scene behind the portrait:
+// 1. Deforming 3D topographic terrain with routed telemetry streams
+// 2. Lambert-shaded 3D geodesic polyhedron + warm gold inner octahedron
+// 3. Depth-sorted 3D ambient spatial nodes & interactive click shockwaves
+// Pure Canvas 3D math with zero external runtime requests; stays below the unchanged portrait.
 function createNetworkField(canvas) {
  const ctx = canvas.getContext('2d', {alpha:true});
  if (!ctx) return null;
  let width=1,height=1,columns=30,rows=11,reveal=1,scroll=0,reduced=false,lastPhase=0;
  let targetX=.62,targetY=.45,pointerX=.62,pointerY=.45,engaged=0,targetEngaged=0;
  let velocity=0,targetVelocity=0;
+ let spinBoostX=0,spinBoostY=0,spinAngleX=0,spinAngleY=0;
  let lastDraw=0,slowFrames=0,lowPower=(navigator.hardwareConcurrency || 8)<=4;
  let points=[];
  const pulses=[];
  const tau=Math.PI*2;
+
+ // Generate unit icosahedron (12 vertices, 20 triangular faces, 30 unique edges).
+ const phi=(1+Math.sqrt(5))/2;
+ const icoVerts=[
+  [-1,phi,0],[1,phi,0],[-1,-phi,0],[1,-phi,0],
+  [0,-1,phi],[0,1,phi],[0,-1,-phi],[0,1,-phi],
+  [phi,0,-1],[phi,0,1],[-phi,0,-1],[-phi,0,1]
+ ].map(([x,y,z])=>{const l=Math.hypot(x,y,z);return [x/l,y/l,z/l];});
+ const icoFaces=[
+  [0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],
+  [1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],
+  [3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],
+  [4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]
+ ];
+ const icoEdgeSet=new Set();
+ const icoEdges=[];
+ for(const [a,b,c] of icoFaces) {
+  for(const [u,v] of [[a,b],[b,c],[c,a]]) {
+   const key=u<v?`${u}-${v}`:`${v}-${u}`;
+   if(!icoEdgeSet.has(key)){icoEdgeSet.add(key);icoEdges.push([u,v]);}
+  }
+ }
+ // Inner nested octahedron core (warm gold accent).
+ const octVerts=[[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]];
+ const octEdges=[[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[4,3],[3,5],[5,2]];
+
+ // Deterministic 3D spatial depth particles (no Math.random flicker on reload).
+ const starCount=34;
+ const stars=Array.from({length:starCount},(_,i)=>{
+  const s1=Math.sin(i*12.9898)*43758.5453;
+  const s2=Math.sin(i*78.233)*24634.6345;
+  const s3=Math.sin(i*39.425)*19283.1234;
+  return {
+   x:((s1-Math.floor(s1))-.5)*2.1,
+   y:((s2-Math.floor(s2))-.5)*1.6,
+   z:((s3-Math.floor(s3))-.5)*2.0,
+   size:.9+(i%3)*.55,
+   gold:i%5===0
+  };
+ });
+
+ function rot3D(x,y,z,ax,ay,az=0) {
+  const cy=Math.cos(ay),sy=Math.sin(ay);
+  let x1=x*cy+z*sy,z1=-x*sy+z*cy;
+  const cx=Math.cos(ax),sx=Math.sin(ax);
+  let y2=y*cx-z1*sx,z2=y*sx+z1*cx;
+  if(!az)return [x1,y2,z2];
+  const cz=Math.cos(az),sz=Math.sin(az);
+  return [x1*cz-y2*sz,x1*sz+y2*cz,z2];
+ }
 
  function resize() {
   const rect=canvas.getBoundingClientRect();
@@ -58,47 +112,144 @@ function createNetworkField(canvas) {
   const dpr=Math.min(devicePixelRatio || 1,compact || lowPower ? 1.5 : 2);
   canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
   ctx.setTransform(dpr,0,0,dpr,0,0);
-  columns=compact || lowPower ? 24 : 34;rows=compact || lowPower ? 8 : 12;
+  columns=compact || lowPower ? 24 : 32;rows=compact || lowPower ? 8 : 11;
   draw(lastPhase,true);
  }
 
- function project(u,v,phase) {
+ function projectTerrain(u,v,phase,camYaw,camPitch) {
   const surge=Math.max(-1.25,Math.min(1.25,velocity));
   const bend=u*tau+phase*1.15+surge*.38;
-  const ripple=Math.sin(u*9.5-phase*1.7+v*2.2)*height*.028;
+  const ripple=Math.sin(u*9.5-phase*1.7+v*2.2)*height*.03;
   const twist=u*4.8+Math.sin(phase*.9)*.65+surge*.24;
-  const expansion=1+scroll*.44+Math.abs(surge)*.06;
-  let x=(u-.5)*width*1.36*expansion;
-  let y=Math.sin(bend)*height*(.16+Math.abs(surge)*.025)+ripple+v*height*.24*Math.cos(twist);
-  const z=Math.cos(bend)*95+v*120*Math.sin(twist);
-  const perspective=820/(820-z);
-  const rotation=-.26+Math.sin(phase*.85)*.10-scroll*.18-surge*.045;
-  const px=(x*Math.cos(rotation)-y*Math.sin(rotation))*perspective+width*.57;
-  const py=(x*Math.sin(rotation)+y*Math.cos(rotation))*perspective+height*.50+scroll*height*.16;
+  const expansion=1+scroll*.48+Math.abs(surge)*.06;
+  let wx=(u-.5)*width*1.36*expansion;
+  let wy=Math.sin(bend)*height*(.16+Math.abs(surge)*.025)+ripple+v*height*.24*Math.cos(twist);
+  let wz=Math.cos(bend)*105+v*125*Math.sin(twist);
 
-  // Interactive pointer magnetic bend + local glow weight.
+  // True 3D camera pitch & yaw driven by mouse + scroll.
+  const [rx,ry,rz]=rot3D(wx,wy,wz,camPitch*.55+scroll*.26,camYaw*.75,-.24+Math.sin(phase*.8)*.09-scroll*.16);
+  const fov=860;
+  const perspective=fov/Math.max(180,fov-rz-scroll*180);
+  let px=rx*perspective+width*.57;
+  let py=ry*perspective+height*.52+scroll*height*.16;
+
+  // Interactive pointer magnetic gravity.
   const dx=px-pointerX*width,dy=py-pointerY*height;
   const distSq=dx*dx+dy*dy;
   const radius=Math.min(width,height)*.42;
   const proximity=Math.exp(-distSq/(radius*radius))*engaged;
-  x=px+dx*proximity*.28;
-  y=py+dy*proximity*.28+Math.sin(u*11+phase*1.4)*proximity*20;
+  px+=dx*proximity*.28;
+  py+=dy*proximity*.28+Math.sin(u*11+phase*1.4)*proximity*18;
 
-  // Interactive click shockwave ripples propagating through the mesh.
+  // Interactive click shockwave ripples propagating in 3D space.
   let shock=0;
   for(let i=0;i<pulses.length;i++) {
    const p=pulses[i];
-   const pdx=x-p.x*width,pdy=y-p.y*height;
+   const pdx=px-p.x*width,pdy=py-p.y*height;
    const dist=Math.hypot(pdx,pdy);
    const band=dist-p.radius;
    const wave=Math.exp(-(band*band)/(68*68))*p.strength;
    if(wave>.01&&dist>1) {
-    x+=(pdx/dist)*wave*24;
-    y+=(pdy/dist)*wave*24;
+    px+=(pdx/dist)*wave*26;
+    py+=(pdy/dist)*wave*26;
     shock=Math.max(shock,wave);
    }
   }
-  return {x,y:height*.55+(y-height*.55)*reveal,z,glow:Math.min(1,proximity*1.1+shock),alpha:Math.max(.1,Math.min(.52,(z+180)/660))};
+  return {x:px,y:height*.55+(py-height*.55)*reveal,z:rz,glow:Math.min(1,proximity*1.15+shock)};
+ }
+
+ function draw3DSculpture(phase,camYaw,camPitch) {
+  const compact=width<650;
+  const radius=Math.min(width,height)*(compact ? .19 : .22)*(1+scroll*.22);
+  const cx=width*(compact ? .74 : .78)-camYaw*26;
+  const cy=height*(compact ? .24 : .26)-camPitch*18-scroll*height*.18;
+  const fov=720;
+
+  const ax=phase*.48+spinAngleX+camPitch*.9;
+  const ay=phase*.68+spinAngleY+camYaw*1.2;
+  const az=Math.sin(phase*.35)*.22;
+
+  // Transform icosahedron vertices in 3D.
+  const verts=icoVerts.map(([vx,vy,vz])=>{
+   const [rx,ry,rz]=rot3D(vx*radius,vy*radius,vz*radius,ax,ay,az);
+   const s=fov/Math.max(200,fov-rz);
+   return {x:rx,y:ry,z:rz,px:cx+rx*s,py:cy+ry*s,s};
+  });
+
+  // Sort triangular faces back-to-front (painter's algorithm) with Lambertian lighting.
+  const light=[-0.42,-0.58,0.70];
+  const sortedFaces=icoFaces.map(([i0,i1,i2])=>{
+   const a=verts[i0],b=verts[i1],c=verts[i2];
+   const ux=b.x-a.x,uy=b.y-a.y,uz=b.z-a.z;
+   const vx=c.x-a.x,vy=c.y-a.y,vz=c.z-a.z;
+   const nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;
+   const len=Math.hypot(nx,ny,nz)||1;
+   const ndotl=(nx*light[0]+ny*light[1]+nz*light[2])/len;
+   return {a,b,c,z:(a.z+b.z+c.z)/3,facing:nz>0,shade:Math.max(0,ndotl)};
+  }).sort((f1,f2)=>f1.z-f2.z);
+
+  // Render subtle dark-glass lit faces.
+  for(const f of sortedFaces) {
+   if(!f.facing)continue;
+   ctx.beginPath();
+   ctx.moveTo(f.a.px,f.a.py);ctx.lineTo(f.b.px,f.b.py);ctx.lineTo(f.c.px,f.c.py);
+   ctx.closePath();
+   const fillAlpha=(.025+f.shade*.075)*reveal;
+   ctx.fillStyle=`rgba(196,216,194,${fillAlpha})`;
+   ctx.fill();
+  }
+
+  // Render outer wireframe edges with depth-based brightness.
+  for(const [u,v] of icoEdges) {
+   const a=verts[u],b=verts[v];
+   const depth=((a.z+b.z)/(2*radius)+1)*.5;
+   const alpha=(.12+depth*.36)*reveal;
+   ctx.beginPath();ctx.moveTo(a.px,a.py);ctx.lineTo(b.px,b.py);
+   ctx.strokeStyle=`rgba(202,220,196,${alpha})`;
+   ctx.lineWidth=.7+depth*.65;
+   ctx.stroke();
+  }
+
+  // Render counter-rotating warm gold 3D inner octahedron core.
+  const coreRadius=radius*.52;
+  const oVerts=octVerts.map(([vx,vy,vz])=>{
+   const [rx,ry,rz]=rot3D(vx*coreRadius,vy*coreRadius,vz*coreRadius,-ax*1.35,-ay*1.25,az);
+   const s=fov/Math.max(200,fov-rz);
+   return {z:rz,px:cx+rx*s,py:cy+ry*s};
+  });
+  for(const [u,v] of octEdges) {
+   const a=oVerts[u],b=oVerts[v];
+   const depth=((a.z+b.z)/(2*coreRadius)+1)*.5;
+   ctx.beginPath();ctx.moveTo(a.px,a.py);ctx.lineTo(b.px,b.py);
+   ctx.strokeStyle=`rgba(208,188,136,${(.16+depth*.44)*reveal})`;
+   ctx.lineWidth=.85+depth*.55;
+   ctx.stroke();
+  }
+
+  // Crisp glowing front vertices.
+  for(const v of verts) {
+   const depth=(v.z/radius+1)*.5;
+   if(depth<.45)continue;
+   ctx.beginPath();ctx.arc(v.px,v.py,1.1+depth*1.4,0,tau);
+   ctx.fillStyle=`rgba(218,232,202,${(.25+depth*.55)*reveal})`;
+   ctx.fill();
+  }
+ }
+
+ function draw3DStars(phase,camYaw,camPitch) {
+  const fov=680;
+  for(const st of stars) {
+   const [rx,ry,rz]=rot3D(st.x*width*.46,st.y*height*.44,st.z*260,camPitch*.5,camYaw*.7+phase*.12,0);
+   const zDepth=rz+260-scroll*140;
+   const s=fov/Math.max(160,fov-zDepth);
+   const px=width*.58+rx*s;
+   const py=height*.48+ry*s;
+   if(px<0||px>width||py<0||py>height)continue;
+   const alpha=Math.max(.06,Math.min(.55,(zDepth+240)/760))*reveal;
+   ctx.beginPath();ctx.arc(px,py,st.size*s,0,tau);
+   ctx.fillStyle=st.gold?`rgba(208,188,136,${alpha})`:`rgba(196,214,208,${alpha})`;
+   ctx.fill();
+  }
  }
 
  function path(nodes,alpha,color='159,180,176',lineWidth=.8) {
@@ -127,18 +278,34 @@ function createNetworkField(canvas) {
   targetVelocity*=Math.exp(-dt/180);
   if(Math.abs(targetVelocity)<.002)targetVelocity=0;
 
+  // Integrate spin impulse from clicks/interactions smoothly.
+  spinAngleX+=spinBoostX*(dt/1000);
+  spinAngleY+=spinBoostY*(dt/1000);
+  spinBoostX*=Math.exp(-dt/680);
+  spinBoostY*=Math.exp(-dt/680);
+
   for(let i=pulses.length-1;i>=0;i--) {
-   pulses[i].radius+=dt*.52;
+   pulses[i].radius+=dt*.55;
    pulses[i].strength*=Math.exp(-dt/520);
    if(pulses[i].strength<.02)pulses.splice(i,1);
   }
 
   lastDraw=now;lastPhase=phase;
   ctx.clearRect(0,0,width,height);
-  points=Array.from({length:rows+1},(_,r)=>Array.from({length:columns+1},(_,c)=>project(c/columns,(r/rows-.5)*2,phase)));
+
+  const camYaw=(pointerX-.55)*engaged*.55;
+  const camPitch=(pointerY-.48)*engaged*.42;
+
+  // Layer 1: Distant 3D spatial depth nodes.
+  draw3DStars(phase,camYaw,camPitch);
+
+  // Layer 2: Floating Lambert-shaded 3D geodesic polyhedron + gold core.
+  draw3DSculpture(phase,camYaw,camPitch);
+
+  // Layer 3: Foreground 3D deforming topographic terrain.
+  points=Array.from({length:rows+1},(_,r)=>Array.from({length:columns+1},(_,c)=>projectTerrain(c/columns,(r/rows-.5)*2,phase,camYaw,camPitch)));
   const extent=Math.max(2,Math.ceil((columns+1)*reveal));
 
-  // Crisp topographic contour ridges & connected mesh lines.
   for(let r=0;r<=rows;r++) {
    const line=points[r].slice(0,extent);
    const edge=r===0 || r===rows || r===Math.floor(rows/2);
@@ -146,7 +313,6 @@ function createNetworkField(canvas) {
   }
   for(let c=0;c<Math.min(extent,columns+1);c++)path(points.map(row=>row[c]),.13+(c/columns)*.14);
 
-  // Illuminate interactive intersection nodes near pointer or click shockwave.
   if(!reduced && reveal>.5 && (engaged>.04 || pulses.length)) {
    for(let r=0;r<=rows;r++) {
     for(let c=0;c<Math.min(extent,columns+1);c++) {
@@ -158,7 +324,7 @@ function createNetworkField(canvas) {
    }
   }
 
-  // Three routed telemetry transmissions sweeping across the connected surface.
+  // Three routed telemetry signals racing across the 3D terrain.
   const boost=Math.min(1,Math.abs(velocity)*.65+engaged*.3);
   const routes=[
    {ratio:.26,offset:.00,speed:1.0,accent:'208,226,184',line:'192,212,174',dot:'#d4e6bc'},
@@ -196,17 +362,19 @@ function createNetworkField(canvas) {
   setVelocity(value){if(!reduced)targetVelocity=Math.max(-1.5,Math.min(1.5,value));},
   setPointer(x,y){targetX=x;targetY=y;targetEngaged=1;},
   resetPointer(){targetEngaged=0;},
-  pulse(x,y){if(!reduced){pulses.push({x,y,radius:6,strength:1});if(pulses.length>4)pulses.shift();}},
-  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;pulses.length=0;reveal=1;}},
+  pulse(x,y){if(!reduced){pulses.push({x,y,radius:6,strength:1});if(pulses.length>4)pulses.shift();spinBoostY+=2.8;spinBoostX+=1.4;}},
+  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;spinBoostX=spinBoostY=0;pulses.length=0;reveal=1;}},
   destroy(){observer.disconnect();ctx.clearRect(0,0,width,height);}
  };
 }
 
 const motionAnimate = window.Motion.animate;
 const { inView, stagger } = window.Motion;
-// Snappy motorsport expo-out for weighted settles; high-tension wipe curve for flips & curtains.
+// Framer Motion (Motion 14.14.0) springs & weighted curves for tactile 3D choreography.
 const ease = [.16, 1, .3, 1];
 const wipeEase = [.76, 0, .24, 1];
+const springSnappy = {type:'spring', stiffness:360, damping:28, mass:.72};
+const springSoft = {type:'spring', stiffness:230, damping:24, mass:.85};
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = () => preference.matches;
 const running = new Set();
@@ -253,13 +421,13 @@ function setupKineticText() {
 function openDialogMotion(dialog, isMenu = false) {
  if (reduced()) return;
  if (isMenu) {
-  animate(dialog, {clipPath:['inset(0 0 100% 0)','inset(0 0 0% 0)'], opacity:[.5,1]}, {duration:.38, ease:wipeEase}).then(() => {dialog.style.clipPath = '';});
+  animate(dialog, {clipPath:['inset(0 0 100% 0)','inset(0 0 0% 0)'], y:[22,0], rotateX:[7,0], opacity:[.5,1]}, {duration:.38, ease:wipeEase}).then(() => {dialog.style.clipPath = ''; dialog.style.transform = '';});
   animate('#menu-dialog nav a', {opacity:[0,1], y:[22,0]}, {duration:.48, delay:stagger(.03, {startDelay:.07}), ease});
  } else {
-  animate(dialog, {opacity:[0,1], y:[26,0], scale:[.975,1]}, {duration:.36, ease});
+  animate(dialog, {opacity:[0,1], y:[32,0], scale:[.94,1], rotateX:[8,0]}, springSoft).then(() => {dialog.style.transform = '';});
   const detailItems = dialog.querySelectorAll('#project-detail > *');
   if (detailItems.length) {
-   animate(detailItems, {opacity:[0,1], y:[14,0]}, {duration:.42, delay:stagger(.04, {startDelay:.06}), ease});
+   animate(detailItems, {opacity:[0,1], y:[16,0]}, {duration:.44, delay:stagger(.04, {startDelay:.06}), ease});
   }
  }
 }
@@ -286,11 +454,13 @@ function setupReveals() {
   inView(element, () => {
    if (reduced()) return;
    if (element.matches('.award-result')) {
-    animate(element, {opacity:[0,1], y:[38,0], scale:[.94,1], clipPath:['inset(0 0 100% 0)','inset(0 0 -10% 0)']}, {duration:.84, delay, ease}).then(() => {element.style.clipPath = '';});
+    animate(element, {opacity:[0,1], y:[42,0], scale:[.92,1], rotateX:[14,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -10% 0)']}, {duration:.82, delay, ease}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
    } else if (element.matches('h2.reveal')) {
-    animate(element, {opacity:[0,1], y:[28,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.72, delay, ease}).then(() => {element.style.clipPath = '';});
+    animate(element, {opacity:[0,1], y:[30,0], rotateX:[16,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.72, delay, ease}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
    } else if (element.matches('.certificate-preview')) {
-    animate(element, {opacity:[0,1], y:[24,0], clipPath:['inset(10% 0 0 0)','inset(0% 0 0 0)']}, {duration:.78, delay, ease:wipeEase}).then(() => {element.style.clipPath = '';});
+    animate(element, {opacity:[0,1], y:[28,0], rotateX:[11,0], clipPath:['inset(10% 0 0 0)','inset(0% 0 0 0)']}, {duration:.78, delay, ease:wipeEase}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
+   } else if (element.matches('.timeline-item,.project-spread')) {
+    animate(element, {opacity:[0,1], y:[26,0], rotateX:[9,0]}, {duration:.66, delay, ease}).then(() => {element.style.transform = '';});
    } else {
     animate(element, {opacity:[0,1], y:[24,0]}, {duration:.66, delay, ease});
    }
@@ -301,16 +471,16 @@ function setupReveals() {
 function entrance() {
  if (reduced()) return;
  animate('.site-header', {opacity:[0,1], y:[-10,0]}, {duration:.58, ease});
- animate('.hero h1 span', {opacity:[0,1], y:[36,0], skewY:[2.2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.12}), ease}).then(() => {
-  document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = '';});
+ animate('.hero h1 span', {opacity:[0,1], y:[38,0], rotateX:[18,0], skewY:[2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.12}), ease}).then(() => {
+  document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = ''; span.style.transform = '';});
  });
- animate('.hero .arrow-link', {opacity:[0,1], y:[16,0]}, {duration:.64, delay:.38, ease});
- animate('.hero-portrait', {opacity:[0,1], y:[32,0], scale:[1.045,1]}, {duration:.96, delay:.10, ease});
+ animate('.hero .arrow-link', {opacity:[0,1], y:[18,0]}, {duration:.64, delay:.38, ease});
+ animate('.hero-portrait', {opacity:[0,1], y:[34,0], scale:[1.05,1]}, {duration:.96, delay:.10, ease});
 }
 
 function setupInteractions() {
  const fine = matchMedia('(hover: hover) and (pointer: fine)');
- // Move content inside a stable hit area; keyboard focus gets the same kinetic response.
+ // Move content inside a stable hit area with Framer Motion spring physics.
  document.querySelectorAll('.project-link,.social-link,#menu-dialog nav a').forEach(control => {
   const label = control.querySelector('.social-label') || (control.matches('.project-link') ? control.firstElementChild : control);
   let hovered = false, focused = false, current;
@@ -322,7 +492,7 @@ function setupInteractions() {
    }
    current?.stop();
    // Own this transform locally, so finishing entrance animations cannot restore a hover offset.
-   current = motionAnimate(label, {transform:`translateX(${hovered || focused ? 8 : 0}px)`}, {duration:.34, ease});
+   current = motionAnimate(label, {transform:`translateX(${hovered || focused ? 8 : 0}px)`}, springSnappy);
   };
   control.addEventListener('pointerenter', event => {if (fine.matches && event.pointerType !== 'touch') {hovered = true; update();}});
   control.addEventListener('pointerleave', () => {hovered = false; update();});
@@ -361,38 +531,43 @@ function setupInteractions() {
   });
  });
 
- // Cursor-tracking radial spotlight on interactive rows and editorial cards.
- document.querySelectorAll('.project-link,.social-link,.award-story,.certificate-preview').forEach(surface => {
+ // Cursor-tracking radial spotlight on interactive rows, cards, and 3D surfaces.
+ document.querySelectorAll('.project-link,.social-link,.award-story,.certificate-preview,.timeline-item').forEach(surface => {
   surface.addEventListener('pointermove', event => {
    if (reduced() || !fine.matches || event.pointerType === 'touch') return;
    const rect = surface.getBoundingClientRect();
-   surface.style.setProperty('--mx', `${event.clientX - rect.left}px`);
-   surface.style.setProperty('--my', `${event.clientY - rect.top}px`);
+   const px = event.clientX - rect.left, py = event.clientY - rect.top;
+   surface.style.setProperty('--mx', `${px}px`);
+   surface.style.setProperty('--my', `${py}px`);
+   surface.style.setProperty('--gx', `${((px / rect.width) * 100).toFixed(1)}%`);
+   surface.style.setProperty('--gy', `${((py / rect.height) * 100).toFixed(1)}%`);
   });
  });
 
- // Tactile 3D tilt on certificate card frames on desktop hover.
- document.querySelectorAll('.certificate-preview').forEach(card => {
-  const frameEl = card.querySelector('.certificate-frame');
-  if (!frameEl) return;
+ // Tactile Framer Motion spring 3D tilt on certificate card, award showcase, and timeline entries.
+ function bind3DTilt(trigger, target, maxDeg = 7, lift = -4) {
+  if (!trigger || !target) return;
   let tilt;
   const move = event => {
    if (reduced() || !fine.matches || event.pointerType === 'touch' || document.body.classList.contains('modal-open')) return;
-   const rect = card.getBoundingClientRect();
-   const rx = (((event.clientY - rect.top) / rect.height) - .5) * -7;
-   const ry = (((event.clientX - rect.left) / rect.width) - .5) * 7;
+   const rect = trigger.getBoundingClientRect();
+   const rx = (((event.clientY - rect.top) / rect.height) - .5) * -(maxDeg * 2);
+   const ry = (((event.clientX - rect.left) / rect.width) - .5) * (maxDeg * 2);
    tilt?.stop();
-   tilt = motionAnimate(frameEl, {transform:`perspective(900px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(-4px)`}, {type:'spring', stiffness:220, damping:22, mass:.6});
+   tilt = motionAnimate(target, {transform:`perspective(950px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg) translateY(${lift}px)`}, {type:'spring', stiffness:240, damping:22, mass:.55});
   };
   const reset = () => {
    tilt?.stop();
-   if (reduced()) {tilt?.cancel(); tilt = undefined; frameEl.style.transform = ''; return;}
-   tilt = motionAnimate(frameEl, {transform:'perspective(900px) rotateX(0deg) rotateY(0deg) translateY(0px)'}, {duration:.5, ease});
+   if (reduced()) {tilt?.cancel(); tilt = undefined; target.style.transform = ''; return;}
+   tilt = motionAnimate(target, {transform:'perspective(950px) rotateX(0deg) rotateY(0deg) translateY(0px)'}, {type:'spring', stiffness:200, damping:24, mass:.65});
   };
-  card.addEventListener('pointermove', move);
-  card.addEventListener('pointerleave', reset);
-  preference.addEventListener('change', () => {if (reduced()) {tilt?.cancel(); tilt = undefined; frameEl.style.transform = '';}});
- });
+  trigger.addEventListener('pointermove', move);
+  trigger.addEventListener('pointerleave', reset);
+  preference.addEventListener('change', () => {if (reduced()) {tilt?.cancel(); tilt = undefined; target.style.transform = '';}});
+ }
+ document.querySelectorAll('.certificate-preview').forEach(card => bind3DTilt(card, card.querySelector('.certificate-frame'), 8, -6));
+ document.querySelectorAll('.timeline-item').forEach(item => bind3DTilt(item, item, 3.2, -2));
+ bind3DTilt(document.querySelector('#achievements .award-layout'), document.querySelector('.award-story'), 4, -2);
 
  // Top telemetry scroll-progress rail & frosted sticky header state.
  const siteHeader = document.querySelector('.site-header');
@@ -504,13 +679,13 @@ function setupInteractions() {
   };
 
   if (desktop.matches) {
-   // Multi-layer hero depth + pointer follow.
-   bindScroll(frame, {y:[0,-104], scale:[1,.90]}, hero, ['start start','end start']);
+   // Multi-layer 3D hero depth + Framer Motion spring 3D pointer tilt.
+   bindScroll(frame, {y:[0,-108], scale:[1,.89], rotateX:[0,7]}, hero, ['start start','end start']);
    const copyScroll = motionAnimate(copy, {y:[0,-64], opacity:[1,.22]}, {ease:'linear'});
    const stopCopy = window.Motion.scroll(copyScroll, {target:hero, offset:['start start','end start']});
    stops.push(() => {stopCopy(); copyScroll.stop(); copy.style.transform = ''; copy.style.opacity = '1';});
 
-   // Full-page counter-speed parallax across every section.
+   // Full-page counter-speed 3D parallax across every section.
    bindScroll(projectsHead, {y:[30,-26]}, projectsSection, ['start end','end start']);
    bindScroll(projectFilters, {y:[20,-16]}, projectsSection, ['start end','end start']);
    bindScroll(projectList, {y:[46,-28]}, projectsSection, ['start end','end start']);
@@ -525,30 +700,35 @@ function setupInteractions() {
    bindScroll(experienceTimeline, {y:[42,-30]}, experienceSection, ['start end','end start']);
 
    bindScroll(awardHeading, {y:[22,-22]}, achievementsSection, ['start end','end start']);
-   bindScroll(awardWord, {y:[52,-52], scale:[.91,1.07]}, achievementsSection, ['start end','end start']);
+   bindScroll(awardWord, {y:[54,-54], scale:[.90,1.08], rotateX:[12,-10]}, achievementsSection, ['start end','end start']);
    bindScroll(awardStory, {y:[-20,32]}, achievementsSection, ['start end','end start']);
 
    bindScroll(certificateHeading, {y:[-18,26]}, certificatesSection, ['start end','end start']);
    bindScroll(certificateGallery, {y:[54,-42]}, certificatesSection, ['start end','end start']);
-   certImages.forEach(img => bindScroll(img, {scale:[1.09,1], y:[-12,12]}, certificatesSection, ['start end','end start']));
+   certImages.forEach(img => bindScroll(img, {scale:[1.10,1], y:[-14,14]}, certificatesSection, ['start end','end start']));
 
    bindScroll(contactTop, {y:[-22,24]}, contactSection, ['start end','end start']);
    bindScroll(contactBody, {y:[40,-18]}, contactSection, ['start end','end start']);
 
-   let raf = 0, x = 0, y = 0, follow;
+   let raf = 0, x = 0, y = 0, rx = 0, ry = 0, follow;
    const move = event => {
     if (event.pointerType === 'touch' || document.hidden || document.body.classList.contains('modal-open')) return;
     const rect = hero.getBoundingClientRect();
-    x = Math.max(-14, Math.min(14, ((event.clientX - rect.left) / rect.width - .5) * 28));
-    y = Math.max(-7, Math.min(7, ((event.clientY - rect.top) / rect.height - .5) * 14));
+    const nx = (event.clientX - rect.left) / rect.width - .5;
+    const ny = (event.clientY - rect.top) / rect.height - .5;
+    x = Math.max(-14, Math.min(14, nx * 28));
+    y = Math.max(-7, Math.min(7, ny * 14));
+    ry = Math.max(-5.5, Math.min(5.5, nx * 10));
+    rx = Math.max(-3.5, Math.min(3.5, -ny * 6.5));
     if (!raf) raf = requestAnimationFrame(() => {
      raf = 0; follow?.stop();
-     follow = motionAnimate(portrait, {transform:`translate(${x}px, ${y}px)`}, {type:'spring', stiffness:105, damping:21, mass:.78});
+     // translate3d first preserves m41 === x while adding true 3D spatial tilt.
+     follow = motionAnimate(portrait, {transform:`translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`}, {type:'spring', stiffness:115, damping:20, mass:.72});
     });
    };
    const reset = () => {
     cancelAnimationFrame(raf); raf = 0; follow?.stop();
-    follow = motionAnimate(portrait, {transform:'translate(0px, 0px)'}, {duration:.58, ease});
+    follow = motionAnimate(portrait, {transform:'translate3d(0px, 0px, 0px) rotateX(0deg) rotateY(0deg)'}, {type:'spring', stiffness:140, damping:22, mass:.75});
    };
    hero.addEventListener('pointermove', move);
    hero.addEventListener('pointerleave', reset);
@@ -681,22 +861,29 @@ $$('[data-project]').forEach(button=>button.addEventListener('click',()=>{
 const filterBar=$('.project-filters');
 const filterIndicator=document.createElement('span');filterIndicator.className='filter-indicator';filterIndicator.setAttribute('aria-hidden','true');
 filterBar?.append(filterIndicator);
-function positionFilterIndicator() {
+let filterAnim;
+function positionFilterIndicator(useSpring=false) {
  const active=filterBar?.querySelector('[aria-pressed="true"]');
  if(!active||!filterIndicator)return;
- filterIndicator.style.width=`${active.offsetWidth}px`;
- filterIndicator.style.transform=`translate3d(${active.offsetLeft}px, ${active.offsetTop + active.offsetHeight - 1}px, 0)`;
+ const left=active.offsetLeft,top=active.offsetTop+active.offsetHeight-1,width=active.offsetWidth;
+ filterAnim?.stop();
+ if(useSpring&&!reduced()){
+  filterAnim=animate(filterIndicator,{width:`${width}px`,transform:`translate3d(${left}px, ${top}px, 0px)`},springSnappy);
+ } else {
+  filterIndicator.style.width=`${width}px`;
+  filterIndicator.style.transform=`translate3d(${left}px, ${top}px, 0px)`;
+ }
 }
 function setProjectFilter(filter, animateChange=false) {
  const rows=$$('.project-spread');
  rows.forEach(row=>row.hidden=filter!=='all'&&row.dataset.category!==filter);
  $$('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===filter)));
  const visible=rows.filter(row=>!row.hidden);$('#project-count').textContent=`${visible.length} projects`;
- positionFilterIndicator();
- if(animateChange&&!reduced())animate(visible,{opacity:[0,1],y:[18,0],clipPath:['inset(0 0 20% 0)','inset(0 0 0% 0)']},{duration:.42,delay:stagger(.045),ease});
+ positionFilterIndicator(animateChange);
+ if(animateChange&&!reduced())animate(visible,{opacity:[0,1],y:[22,0],rotateX:[10,0]},{...springSnappy,delay:stagger(.045)}).then(()=>visible.forEach(r=>{r.style.transform='';}));
 }
 $$('[data-filter]').forEach(button=>button.addEventListener('click',()=>setProjectFilter(button.dataset.filter,true)));setProjectFilter('all');
-window.addEventListener('resize',positionFilterIndicator,{passive:true});
+window.addEventListener('resize',()=>positionFilterIndicator(false),{passive:true});
 
 // Display only owner-supplied, verified certificate pages.
 $('#certificate-empty').hidden=certificates.length>0;
@@ -736,7 +923,7 @@ $('#contact-links').innerHTML=socialLinks.map(link=>{
 }).join('');
 
 setupKineticText();setupReveals();setupInteractions();setupBackground();entrance();
-requestAnimationFrame(positionFilterIndicator);
+requestAnimationFrame(()=>positionFilterIndicator(false));
 const activeSection=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){$$('nav a').forEach(link=>{if(link.hash===`#${entry.target.id}`)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});}}),{rootMargin:'-15% 0px -65% 0px'});
 $$('main section[id]').forEach(section=>activeSection.observe(section));
 
