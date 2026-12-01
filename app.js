@@ -37,13 +37,14 @@ function icon(name, extraClass = '') {
 }
 const projectIcons = {'miu-connect':'cpu','f1-history':'phone','f1-prediction':'chart','brantas':'water'};
 
-// A projected network surface. Topology stays connected as the surface bends.
+// A projected topographic network surface. Topology stays connected as the surface bends.
 // Canvas is decorative and always sits below the unchanged photograph.
 function createNetworkField(canvas) {
  const ctx = canvas.getContext('2d', {alpha:true});
  if (!ctx) return null;
  let width=1,height=1,columns=30,rows=10,reveal=1,scroll=0,reduced=false,lastPhase=0;
  let targetX=.62,targetY=.45,pointerX=.62,pointerY=.45,engaged=0,targetEngaged=0;
+ let velocity=0,targetVelocity=0;
  let lastDraw=0,slowFrames=0,lowPower=(navigator.hardwareConcurrency || 8)<=4;
  let points=[];
  const tau=Math.PI*2;
@@ -58,23 +59,24 @@ function createNetworkField(canvas) {
   draw(lastPhase,true);
  }
  function project(u,v,phase) {
-  // A folded ribbon, not independent floating particles. Parallel rows encode links.
-  const bend=u*tau+phase;
-  const twist=u*4.8+Math.sin(phase)*.55;
-  const expansion=1+scroll*.3;
+  // A folded topographic ribbon; parallel contours flex with scroll velocity and pointer proximity.
+  const surge=Math.max(-1.2,Math.min(1.2,velocity));
+  const bend=u*tau+phase+surge*.35;
+  const twist=u*4.8+Math.sin(phase)*.55+surge*.22;
+  const expansion=1+scroll*.34+Math.abs(surge)*.06;
   let x=(u-.5)*width*1.35*expansion;
-  let y=Math.sin(bend)*height*.15 + v*height*.23*Math.cos(twist);
-  const z=Math.cos(bend)*90+v*110*Math.sin(twist);
+  let y=Math.sin(bend)*height*(.15+Math.abs(surge)*.025) + v*height*.23*Math.cos(twist);
+  const z=Math.cos(bend)*90+v*115*Math.sin(twist);
   const perspective=820/(820-z);
-  const rotation=-.28+Math.sin(phase)*.08-scroll*.12;
+  const rotation=-.28+Math.sin(phase)*.08-scroll*.14-surge*.045;
   const px=(x*Math.cos(rotation)-y*Math.sin(rotation))*perspective+width*.57;
   const py=(x*Math.sin(rotation)+y*Math.cos(rotation))*perspective+height*.50+scroll*height*.10;
   const dx=px-pointerX*width,dy=py-pointerY*height;
-  const radius=Math.min(width,height)*.42;
+  const radius=Math.min(width,height)*.44;
   const force=Math.exp(-(dx*dx+dy*dy)/(radius*radius))*engaged;
-  x=px+dx*force*.24;
-  y=py+dy*force*.24+Math.sin(u*9+phase)*force*16;
-  return {x,y:height*.56+(y-height*.56)*reveal,z,alpha:Math.max(.06,Math.min(.4,(z+160)/700))};
+  x=px+dx*force*.26;
+  y=py+dy*force*.26+Math.sin(u*10+phase)*force*18;
+  return {x,y:height*.56+(y-height*.56)*reveal,z,alpha:Math.max(.06,Math.min(.42,(z+160)/700))};
  }
  function path(nodes,alpha,color='159,180,176',lineWidth=.75) {
   if(nodes.length<2)return;
@@ -92,38 +94,45 @@ function createNetworkField(canvas) {
   if(!force && lowPower && delta<31)return;
   if(!force && delta>24 && delta<100)slowFrames++;
   if(slowFrames>90)lowPower=true;
-  const smoothing=1-Math.exp(-Math.min(delta,48)/160);
+  const dt=Math.min(delta,48);
+  const smoothing=1-Math.exp(-dt/150);
   pointerX+=(targetX-pointerX)*smoothing;pointerY+=(targetY-pointerY)*smoothing;
   engaged+=(targetEngaged-engaged)*smoothing;
+  velocity+=(targetVelocity-velocity)*(1-Math.exp(-dt/140));
+  targetVelocity*=Math.exp(-dt/180);
+  if(Math.abs(targetVelocity)<.002)targetVelocity=0;
   lastDraw=now;lastPhase=phase;
   ctx.clearRect(0,0,width,height);
   points=Array.from({length:rows+1},(_,r)=>Array.from({length:columns+1},(_,c)=>project(c/columns,(r/rows-.5)*2,phase)));
   const extent=Math.max(2,Math.ceil((columns+1)*reveal));
-  // Continuous contours supply depth; sparse cross-links preserve the topology.
+  // Continuous contours supply topographic depth; cross-links preserve connected telemetry.
   for(let r=0;r<=rows;r++) {
    const line=points[r].slice(0,extent);
    const edge=r===0 || r===rows;
-   path(line,edge ? .4 : .12+r/rows*.1,edge ? '184,201,182' : '151,173,172',edge ? 1 : .65);
+   path(line,edge ? .44 : .12+r/rows*.11,edge ? '184,201,182' : '151,173,172',edge ? 1.05 : .65);
   }
-  for(let c=0;c<Math.min(extent,columns+1);c++)path(points.map(row=>row[c]),.10+(c/columns)*.12);
-  // Two routed transmissions traverse adjacent links, with a short fading tail.
+  for(let c=0;c<Math.min(extent,columns+1);c++)path(points.map(row=>row[c]),.09+(c/columns)*.12);
+  // Two routed transmissions traverse adjacent contours with velocity-reactive trails.
+  const boost=Math.min(1,Math.abs(velocity)*.6);
   for(let routeIndex=0;routeIndex<2;routeIndex++) {
    const route=Array.from({length:columns+1},(_,c)=>{
     const row=Math.min(rows,Math.max(0,Math.round(rows*(routeIndex ? .7 : .3))+Math.floor(c/8)%2));
     return points[row][c];
    });
-   path(route,.16,'192,209,171',1);
+   const accent=routeIndex ? '200,181,134' : '207,222,183';
+   path(route,.16,routeIndex ? '184,171,138' : '192,209,171',1);
    if(reduced || reveal<.8)continue;
    const position=((phase/tau*3+routeIndex*.47)%1)*(route.length-1);
-   for(let segment=0;segment<8;segment++) {
-    const end=position-segment*.17,start=end-.19;
+   const trailSegments=8+Math.round(boost*4);
+   for(let segment=0;segment<trailSegments;segment++) {
+    const end=position-segment*.16,start=end-.18;
     if(start<0)continue;
-    path([routePoint(route,start),routePoint(route,end)],.8*(1-segment/8),'207,222,183',1.8);
+    path([routePoint(route,start),routePoint(route,end)],(.82+boost*.12)*(1-segment/trailSegments),accent,1.85);
    }
    const head=routePoint(route,position);
-   ctx.beginPath();ctx.arc(head.x,head.y,2.4,0,tau);ctx.fillStyle='#d0deb9';ctx.fill();
+   ctx.beginPath();ctx.arc(head.x,head.y,2.5,0,tau);ctx.fillStyle=routeIndex ? '#c8b586' : '#d0deb9';ctx.fill();
    const arrival=position%1;
-   if(arrival<.3){ctx.beginPath();ctx.arc(head.x,head.y,3+arrival*20,0,tau);ctx.strokeStyle=`rgba(207,222,183,${(.3-arrival)*1.2})`;ctx.lineWidth=.8;ctx.stroke();}
+   if(arrival<.32){ctx.beginPath();ctx.arc(head.x,head.y,3+arrival*22,0,tau);ctx.strokeStyle=`rgba(${accent},${(.32-arrival)*1.15})`;ctx.lineWidth=.85;ctx.stroke();}
   }
  }
  const observer=new ResizeObserver(resize);observer.observe(canvas);
@@ -132,16 +141,19 @@ function createNetworkField(canvas) {
   draw,
   setReveal(value){reveal=value;},
   setScroll(value){scroll=value;},
+  setVelocity(value){if(!reduced)targetVelocity=Math.max(-1.5,Math.min(1.5,value));},
   setPointer(x,y){targetX=x;targetY=y;targetEngaged=1;},
   resetPointer(){targetEngaged=0;},
-  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;reveal=1;}},
+  setReduced(value){reduced=value;if(value){engaged=targetEngaged=0;scroll=0;velocity=targetVelocity=0;reveal=1;}},
   destroy(){observer.disconnect();ctx.clearRect(0,0,width,height);}
  };
 }
 
 const motionAnimate = window.Motion.animate;
 const { inView, stagger } = window.Motion;
-const ease = [.22, 1, .36, 1];
+// Snappy motorsport expo-out for weighted settles; high-tension wipe curve for flips & curtains.
+const ease = [.16, 1, .3, 1];
+const wipeEase = [.76, 0, .24, 1];
 const preference = matchMedia('(prefers-reduced-motion: reduce)');
 const reduced = () => preference.matches;
 const running = new Set();
@@ -157,144 +169,285 @@ preference.addEventListener('change', () => {
  if (reduced()) {
   for (const animation of running) animation.complete();
   running.clear();
+  document.querySelectorAll('.section-line').forEach(line => {line.style.transform = 'scaleX(1)';});
  }
 });
 
+// Dual-layer vertical text roll on hover/focus (screen readers read the label once).
+function wrapRollText(target) {
+ if (!target || target.querySelector('.roll-text')) return;
+ const textNodes = [...target.childNodes].filter(node => node.nodeType === 3 && node.textContent.trim().length > 0);
+ if (!textNodes.length) return;
+ const node = textNodes[0];
+ const text = node.textContent.trim();
+ const wrap = document.createElement('span');
+ wrap.className = 'roll-text';
+ const base = document.createElement('span');
+ base.className = 'roll-base';
+ base.textContent = text;
+ const clone = document.createElement('span');
+ clone.className = 'roll-clone';
+ clone.setAttribute('aria-hidden', 'true');
+ clone.textContent = text;
+ wrap.append(base, clone);
+ node.replaceWith(wrap);
+}
+
+function setupKineticText() {
+ document.querySelectorAll('.desktop-nav a,#menu-dialog nav a,.filters button,.hero .arrow-link,.award-story .arrow-link,.site-footer>a:last-child,.project-link>span:first-child,.social-label>span').forEach(wrapRollText);
+}
+
+function openDialogMotion(dialog, isMenu = false) {
+ if (reduced()) return;
+ if (isMenu) {
+  animate(dialog, {clipPath:['inset(0 0 100% 0)','inset(0 0 0% 0)'], opacity:[.5,1]}, {duration:.38, ease:wipeEase}).then(() => {dialog.style.clipPath = '';});
+  animate('#menu-dialog nav a', {opacity:[0,1], y:[22,0]}, {duration:.48, delay:stagger(.03, {startDelay:.07}), ease});
+ } else {
+  animate(dialog, {opacity:[0,1], y:[26,0], scale:[.975,1]}, {duration:.36, ease});
+  const detailItems = dialog.querySelectorAll('#project-detail > *');
+  if (detailItems.length) {
+   animate(detailItems, {opacity:[0,1], y:[14,0]}, {duration:.42, delay:stagger(.04, {startDelay:.06}), ease});
+  }
+ }
+}
+
 function setupReveals() {
- document.querySelectorAll('.reveal,.social-link').forEach(element => {
-  const siblings = [...element.parentElement.children].filter(child => child.matches('.reveal,.social-link'));
-  const delay = Math.min(siblings.indexOf(element) * .065, .2);
+ // Section hairline draws horizontally across the grid as each section enters view.
+ document.querySelectorAll('main > .section').forEach(section => {
+  if (!section.querySelector('.section-line')) {
+   const line = document.createElement('span');
+   line.className = 'section-line';
+   line.setAttribute('aria-hidden', 'true');
+   if (!reduced()) line.style.transform = 'scaleX(0)';
+   section.prepend(line);
+   inView(section, () => {
+    if (reduced()) {line.style.transform = 'scaleX(1)'; return;}
+    animate(line, {scaleX:[0,1]}, {duration:.85, ease:wipeEase});
+   }, {amount:.06});
+  }
+ });
+
+ document.querySelectorAll('.reveal,.social-link,.certificate-preview').forEach(element => {
+  const siblings = [...element.parentElement.children].filter(child => child.matches('.reveal,.social-link,.certificate-preview'));
+  const delay = Math.min(siblings.indexOf(element) * .055, .18);
   inView(element, () => {
    if (reduced()) return;
-   const award = element.matches('.award-result');
-   animate(element, {opacity:[0,1],y:[award ? 32 : 22,0]}, {duration:award ? .9 : .65,delay,ease});
+   if (element.matches('.award-result')) {
+    animate(element, {opacity:[0,1], y:[38,0], scale:[.94,1], clipPath:['inset(0 0 100% 0)','inset(0 0 -10% 0)']}, {duration:.84, delay, ease}).then(() => {element.style.clipPath = '';});
+   } else if (element.matches('h2.reveal')) {
+    animate(element, {opacity:[0,1], y:[28,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.72, delay, ease}).then(() => {element.style.clipPath = '';});
+   } else if (element.matches('.certificate-preview')) {
+    animate(element, {opacity:[0,1], y:[24,0], clipPath:['inset(10% 0 0 0)','inset(0% 0 0 0)']}, {duration:.78, delay, ease:wipeEase}).then(() => {element.style.clipPath = '';});
+   } else {
+    animate(element, {opacity:[0,1], y:[24,0]}, {duration:.66, delay, ease});
+   }
   }, {amount:.12});
  });
 }
 
 function entrance() {
  if (reduced()) return;
- animate('.site-header', {opacity:[0,1]}, {duration:.55,ease});
- animate('.hero-kicker', {opacity:[0,1],y:[12,0]}, {duration:.65,delay:.08,ease});
- animate('.hero h1 span', {opacity:[0,1],y:[24,0],clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.8,delay:stagger(.12,{startDelay:.16}),ease});
- animate('.hero .arrow-link', {opacity:[0,1],y:[12,0]}, {duration:.6,delay:.46,ease});
- animate('.hero-portrait', {opacity:[0,1],y:[28,0]}, {duration:.95,delay:.12,ease});
+ animate('.site-header', {opacity:[0,1], y:[-10,0]}, {duration:.58, ease});
+ animate('.hero-kicker', {opacity:[0,1], y:[16,0]}, {duration:.65, delay:.07, ease});
+ animate('.hero h1 span', {opacity:[0,1], y:[36,0], skewY:[2.2,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -14% 0)']}, {duration:.88, delay:stagger(.11, {startDelay:.14}), ease}).then(() => {
+  document.querySelectorAll('.hero h1 span').forEach(span => {span.style.clipPath = '';});
+ });
+ animate('.hero .arrow-link', {opacity:[0,1], y:[16,0]}, {duration:.64, delay:.42, ease});
+ animate('.hero-portrait', {opacity:[0,1], y:[32,0], scale:[1.045,1]}, {duration:.96, delay:.10, ease});
 }
 
 function setupInteractions() {
  const fine = matchMedia('(hover: hover) and (pointer: fine)');
- // Move content inside a stable hit area; keyboard focus gets the same feedback.
+ // Move content inside a stable hit area; keyboard focus gets the same kinetic response.
  document.querySelectorAll('.project-link,.social-link,#menu-dialog nav a').forEach(control => {
   const label = control.querySelector('.social-label') || (control.matches('.project-link') ? control.firstElementChild : control);
   let hovered = false, focused = false, current;
   const update = () => {
    if (reduced()) {
-    current?.cancel();current=undefined;
-    label.style.transform='none';
+    current?.cancel(); current = undefined;
+    label.style.transform = 'none';
     return;
    }
    current?.stop();
    // Own this transform locally, so finishing entrance animations cannot restore a hover offset.
-   current = motionAnimate(label, {transform:`translateX(${hovered || focused ? 8 : 0}px)`}, {duration:.35,ease});
+   current = motionAnimate(label, {transform:`translateX(${hovered || focused ? 8 : 0}px)`}, {duration:.34, ease});
   };
-  control.addEventListener('pointerenter',event => {if(fine.matches && event.pointerType !== 'touch'){hovered=true;update();}});
-  control.addEventListener('pointerleave',() => {hovered=false;update();});
-  control.addEventListener('focus',() => {focused=true;update();});
-  control.addEventListener('blur',() => {focused=false;update();});
-  preference.addEventListener('change',() => {if(reduced()){hovered=focused=false;update();}});
+  control.addEventListener('pointerenter', event => {if (fine.matches && event.pointerType !== 'touch') {hovered = true; update();}});
+  control.addEventListener('pointerleave', () => {hovered = false; update();});
+  control.addEventListener('focus', () => {focused = true; update();});
+  control.addEventListener('blur', () => {focused = false; update();});
+  preference.addEventListener('change', () => {if (reduced()) {hovered = focused = false; update();}});
  });
+
+ // Subtle magnetic pull on key focal controls for fine-pointer desktop interaction.
+ document.querySelectorAll('.brand,.menu-button,.background-toggle,.copy-email,.hero .arrow-link').forEach(control => {
+  let magnet;
+  const move = event => {
+   if (reduced() || !fine.matches || event.pointerType === 'touch' || document.body.classList.contains('modal-open')) return;
+   const rect = control.getBoundingClientRect();
+   const dx = Math.max(-5, Math.min(5, ((event.clientX - rect.left) / rect.width - .5) * 10));
+   const dy = Math.max(-3.5, Math.min(3.5, ((event.clientY - rect.top) / rect.height - .5) * 7));
+   magnet?.stop();
+   magnet = motionAnimate(control, {transform:`translate(${dx}px, ${dy}px)`}, {type:'spring', stiffness:280, damping:20, mass:.45});
+  };
+  const reset = () => {
+   magnet?.stop();
+   if (reduced()) {
+    magnet?.cancel(); magnet = undefined;
+    control.style.transform = '';
+    return;
+   }
+   magnet = motionAnimate(control, {transform:'translate(0px, 0px)'}, {duration:.45, ease});
+  };
+  control.addEventListener('pointermove', move);
+  control.addEventListener('pointerleave', reset);
+  preference.addEventListener('change', () => {
+   if (reduced()) {
+    magnet?.cancel(); magnet = undefined;
+    control.style.transform = '';
+   }
+  });
+ });
+
+ // Top telemetry scroll-progress rail.
+ const progressBar = document.querySelector('.scroll-progress');
+ let stopProgress = () => {};
+ function configureProgress() {
+  stopProgress(); stopProgress = () => {};
+  if (!progressBar) return;
+  progressBar.hidden = reduced();
+  progressBar.style.transform = '';
+  if (reduced()) return;
+  const barAnim = motionAnimate(progressBar, {scaleX:[0,1]}, {ease:'linear'});
+  const unbind = window.Motion.scroll(barAnim);
+  stopProgress = () => {unbind(); barAnim.stop(); progressBar.style.transform = '';};
+ }
+ configureProgress();
+ preference.addEventListener('change', configureProgress);
 
  const hero = document.querySelector('.hero');
  const portrait = document.querySelector('.portrait-response');
  const frame = document.querySelector('.portrait-position');
  const copy = document.querySelector('.hero-type');
+ const aboutSection = document.querySelector('#about');
+ const aboutGrid = document.querySelector('.about-grid');
+ const achievementsSection = document.querySelector('#achievements');
+ const awardWord = document.querySelector('.award-result > span');
+ const certificatesSection = document.querySelector('#certificates');
+ const certificateGallery = document.querySelector('#certificate-gallery');
  const desktop = matchMedia('(min-width: 901px) and (hover: hover) and (pointer: fine)');
  let cleanup = () => {};
+
  function configureParallax() {
-  cleanup();cleanup=() => {};
-  frame.style.transform = copy.style.transform = '';
+  cleanup(); cleanup = () => {};
+  for (const el of [frame, copy, portrait, aboutGrid, awardWord, certificateGallery]) {
+   if (el) el.style.transform = '';
+  }
   copy.style.opacity = '1';
-  portrait.style.transform = '';
   if (reduced() || !desktop.matches) return;
+
   // Separate elements own scroll, entrance and pointer transforms to avoid conflicts.
-  const portraitScroll = motionAnimate(frame,{y:[0,-56],scale:[1,.94]},{ease:'linear'});
-  const copyScroll = motionAnimate(copy,{y:[0,-44],opacity:[1,.35]},{ease:'linear'});
-  const stopPortrait = window.Motion.scroll(portraitScroll,{target:hero,offset:['start start','end start']});
-  const stopCopy = window.Motion.scroll(copyScroll,{target:hero,offset:['start start','end start']});
+  const stops = [];
+  const bindScroll = (el, keyframes, target, offset) => {
+   if (!el || !target) return;
+   const anim = motionAnimate(el, keyframes, {ease:'linear'});
+   const stop = window.Motion.scroll(anim, {target, offset});
+   stops.push(() => {stop(); anim.stop(); el.style.transform = '';});
+  };
+
+  bindScroll(frame, {y:[0,-62], scale:[1,.93]}, hero, ['start start','end start']);
+  const copyScroll = motionAnimate(copy, {y:[0,-46], opacity:[1,.32]}, {ease:'linear'});
+  const stopCopy = window.Motion.scroll(copyScroll, {target:hero, offset:['start start','end start']});
+  stops.push(() => {stopCopy(); copyScroll.stop(); copy.style.transform = ''; copy.style.opacity = '1';});
+
+  // Continuous motorsport-inspired scroll depth on dedicated non-reveal layers.
+  bindScroll(aboutGrid, {y:[18,-14]}, aboutSection, ['start end','end start']);
+  bindScroll(awardWord, {y:[20,-20], scale:[.96,1.03]}, achievementsSection, ['start end','end start']);
+  bindScroll(certificateGallery, {y:[20,-14]}, certificatesSection, ['start end','end start']);
+
   let raf = 0, x = 0, y = 0, follow;
   const move = event => {
-   if(event.pointerType === 'touch' || document.hidden || document.body.classList.contains('modal-open')) return;
+   if (event.pointerType === 'touch' || document.hidden || document.body.classList.contains('modal-open')) return;
    const rect = hero.getBoundingClientRect();
-   x = Math.max(-14, Math.min(14, ((event.clientX-rect.left)/rect.width-.5)*28));
-   y = Math.max(-7, Math.min(7, ((event.clientY-rect.top)/rect.height-.5)*14));
-   if(!raf) raf=requestAnimationFrame(() => {
-    raf=0;follow?.stop();
-    follow=motionAnimate(portrait,{transform:`translate(${x}px, ${y}px)`},{type:'spring',stiffness:100,damping:22,mass:.8});
+   x = Math.max(-14, Math.min(14, ((event.clientX - rect.left) / rect.width - .5) * 28));
+   y = Math.max(-7, Math.min(7, ((event.clientY - rect.top) / rect.height - .5) * 14));
+   if (!raf) raf = requestAnimationFrame(() => {
+    raf = 0; follow?.stop();
+    follow = motionAnimate(portrait, {transform:`translate(${x}px, ${y}px)`}, {type:'spring', stiffness:105, damping:21, mass:.78});
    });
   };
   const reset = () => {
-   cancelAnimationFrame(raf);raf=0;follow?.stop();
-   follow=motionAnimate(portrait,{transform:'translate(0px, 0px)'},{duration:.6,ease});
+   cancelAnimationFrame(raf); raf = 0; follow?.stop();
+   follow = motionAnimate(portrait, {transform:'translate(0px, 0px)'}, {duration:.58, ease});
   };
-  hero.addEventListener('pointermove',move);
-  hero.addEventListener('pointerleave',reset);
+  hero.addEventListener('pointermove', move);
+  hero.addEventListener('pointerleave', reset);
   cleanup = () => {
-   stopPortrait();stopCopy();portraitScroll.stop();copyScroll.stop();
-   cancelAnimationFrame(raf);follow?.cancel();
-   hero.removeEventListener('pointermove',move);hero.removeEventListener('pointerleave',reset);
+   stops.forEach(fn => fn());
+   cancelAnimationFrame(raf); follow?.cancel();
+   hero.removeEventListener('pointermove', move); hero.removeEventListener('pointerleave', reset);
   };
  }
  configureParallax();
- desktop.addEventListener('change',configureParallax);
- preference.addEventListener('change',configureParallax);
- window.addEventListener('pagehide',() => cleanup());
- window.addEventListener('pageshow',event => {if(event.persisted)configureParallax();});
+ desktop.addEventListener('change', configureParallax);
+ preference.addEventListener('change', configureParallax);
+ window.addEventListener('pagehide', () => {cleanup(); stopProgress();});
+ window.addEventListener('pageshow', event => {if (event.persisted) {configureParallax(); configureProgress();}});
 }
 
 
 function setupBackground() {
- const hero=document.querySelector('.hero'),canvas=hero.querySelector('.hero-field');
- const toggle=hero.querySelector('.background-toggle');
- const field=createNetworkField(canvas);
- if(!field){canvas.hidden=true;return;}
- const fine=matchMedia('(hover: hover) and (pointer: fine)');
- let clock,unfold,visible=false,paused=false,first=true,phase=0,revealProgress=1;
+ const hero = document.querySelector('.hero'), canvas = hero.querySelector('.hero-field');
+ const toggle = hero.querySelector('.background-toggle');
+ const field = createNetworkField(canvas);
+ if (!field) {canvas.hidden = true; return;}
+ const fine = matchMedia('(hover: hover) and (pointer: fine)');
+ let clock, unfold, visible = false, paused = false, first = true, phase = 0, revealProgress = 1;
+ let lastScrollY = window.scrollY, lastScrollTime = performance.now();
+
  function stopRendering() {
   // JS-driven Motion pauses retain their ticker. Stop it entirely when not visible,
   // preserving the phase so resuming never snaps the surface back to its start.
-  clock?.stop();unfold?.stop();clock=unfold=undefined;
+  clock?.stop(); unfold?.stop(); clock = unfold = undefined;
  }
  function update() {
-  const play=visible&&!document.hidden&&!paused&&!reduced()&&!document.body.classList.contains('modal-open');
-  hero.dataset.backgroundMotion=reduced()?'static':play?'running':'paused';
-  if(!play){stopRendering();return;}
-  if(!clock)clock=motionAnimate(phase,phase+Math.PI*2,{duration:24,repeat:Infinity,ease:'linear',onUpdate:value=>{phase=value;field.draw(value);}});
-  if(revealProgress<1&&!unfold)unfold=motionAnimate(revealProgress,1,{duration:Math.max(.12,1.8*(1-revealProgress)),ease,onUpdate:value=>{revealProgress=value;field.setReveal(value);}});
+  const play = visible && !document.hidden && !paused && !reduced() && !document.body.classList.contains('modal-open');
+  hero.dataset.backgroundMotion = reduced() ? 'static' : play ? 'running' : 'paused';
+  if (!play) {stopRendering(); return;}
+  if (!clock) clock = motionAnimate(phase, phase + Math.PI * 2, {duration:22, repeat:Infinity, ease:'linear', onUpdate:value => {phase = value; field.draw(value);}});
+  if (revealProgress < 1 && !unfold) unfold = motionAnimate(revealProgress, 1, {duration:Math.max(.12, 1.7 * (1 - revealProgress)), ease, onUpdate:value => {revealProgress = value; field.setReveal(value);}});
  }
  function configure() {
-  stopRendering();field.setReduced(reduced());toggle.hidden=reduced();
-  revealProgress=first&&!reduced()?0:1;
-  field.setReveal(revealProgress);field.draw(phase,true);
-  first=false;update();
+  stopRendering(); field.setReduced(reduced()); toggle.hidden = reduced();
+  revealProgress = first && !reduced() ? 0 : 1;
+  field.setReveal(revealProgress); field.draw(phase, true);
+  first = false; update();
  }
- toggle.addEventListener('click',()=>{
-  paused=!paused;toggle.dataset.paused=String(paused);
-  toggle.title=paused?'Resume background animation':'Pause background animation';
-  toggle.setAttribute('aria-label',toggle.title);update();
+ toggle.addEventListener('click', () => {
+  paused = !paused; toggle.dataset.paused = String(paused);
+  toggle.title = paused ? 'Resume background animation' : 'Pause background animation';
+  toggle.setAttribute('aria-label', toggle.title); update();
  });
- hero.addEventListener('pointermove',event=>{
-  if(!fine.matches||event.pointerType==='touch'||reduced()||paused)return;
-  const rect=canvas.getBoundingClientRect();
-  field.setPointer((event.clientX-rect.left)/rect.width,(event.clientY-rect.top)/rect.height);
+ hero.addEventListener('pointermove', event => {
+  if (!fine.matches || event.pointerType === 'touch' || reduced() || paused) return;
+  const rect = canvas.getBoundingClientRect();
+  field.setPointer((event.clientX - rect.left) / rect.width, (event.clientY - rect.top) / rect.height);
  });
- hero.addEventListener('pointerleave',()=>field.resetPointer());
- const viewport=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;update();});viewport.observe(hero);
- const modalObserver=new MutationObserver(update);modalObserver.observe(document.body,{attributes:true,attributeFilter:['class']});
- document.addEventListener('visibilitychange',update);
- preference.addEventListener('change',configure);
- window.Motion.scroll(progress=>{if(!reduced())field.setScroll(progress);},{target:hero,offset:['start start','end start']});
- window.addEventListener('pagehide',stopRendering);
- window.addEventListener('pageshow',event=>{if(event.persisted)update();});
+ hero.addEventListener('pointerleave', () => field.resetPointer());
+ window.addEventListener('scroll', () => {
+  if (!visible || reduced() || paused) {lastScrollY = window.scrollY; lastScrollTime = performance.now(); return;}
+  const now = performance.now(), dt = Math.max(12, now - lastScrollTime);
+  const delta = window.scrollY - lastScrollY;
+  lastScrollY = window.scrollY; lastScrollTime = now;
+  field.setVelocity(delta / dt * .8);
+ }, {passive:true});
+ const viewport = new IntersectionObserver(([entry]) => {visible = entry.isIntersecting; update();}); viewport.observe(hero);
+ const modalObserver = new MutationObserver(update); modalObserver.observe(document.body, {attributes:true, attributeFilter:['class']});
+ document.addEventListener('visibilitychange', update);
+ preference.addEventListener('change', configure);
+ window.Motion.scroll(progress => {if (!reduced()) field.setScroll(progress);}, {target:hero, offset:['start start','end start']});
+ window.addEventListener('pagehide', stopRendering);
+ window.addEventListener('pageshow', event => {if (event.persisted) update();});
  configure();
 }
 
@@ -306,9 +459,9 @@ const tags = values => `<div class="tags">${values.map(t=>`<span>${escapeHTML(t)
 
 // Native dialog supplies keyboard containment, inert background and Escape handling.
 let dialogTrigger;
-function openDialog(dialog,trigger) {
+function openDialog(dialog,trigger,isMenu=false) {
  dialogTrigger=trigger;dialog.showModal();document.body.classList.add('modal-open');
- if(!reduced())animate(dialog,{opacity:[0,1],y:[16,0]},{duration:.3,ease});
+ openDialogMotion(dialog,isMenu);
 }
 $$('dialog').forEach(dialog=>{
  dialog.querySelector('[data-close]').addEventListener('click',()=>dialog.close());
@@ -317,8 +470,7 @@ $$('dialog').forEach(dialog=>{
 });
 const menu=$('#menu-dialog');
 $('.menu-button').addEventListener('click',e=>{
- openDialog(menu,e.currentTarget);e.currentTarget.setAttribute('aria-expanded','true');
- if(!reduced())animate('#menu-dialog nav a',{opacity:[0,1],y:[16,0]},{duration:.5,delay:stagger(.025),ease});
+ openDialog(menu,e.currentTarget,true);e.currentTarget.setAttribute('aria-expanded','true');
 });
 $$('#menu-dialog nav a').forEach(a=>a.addEventListener('click',e=>{
  e.preventDefault();const target=$(a.hash);menu.close();
@@ -339,7 +491,7 @@ function setProjectFilter(filter, animateChange=false) {
  rows.forEach(row=>row.hidden=filter!=='all'&&row.dataset.category!==filter);
  $$('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===filter)));
  const visible=rows.filter(row=>!row.hidden);$('#project-count').textContent=`${visible.length} projects`;
- if(animateChange&&!reduced())animate(visible,{opacity:[.3,1],y:[12,0]},{duration:.4,delay:stagger(.05),ease});
+ if(animateChange&&!reduced())animate(visible,{opacity:[0,1],y:[18,0],clipPath:['inset(0 0 20% 0)','inset(0 0 0% 0)']},{duration:.42,delay:stagger(.045),ease});
 }
 $$('[data-filter]').forEach(button=>button.addEventListener('click',()=>setProjectFilter(button.dataset.filter,true)));setProjectFilter('all');
 
@@ -389,7 +541,7 @@ if(copyButton&&contactEmail){
  });
 }
 
-setupReveals();setupInteractions();setupBackground();entrance();
+setupKineticText();setupReveals();setupInteractions();setupBackground();entrance();
 const activeSection=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting){$$('nav a').forEach(link=>{if(link.hash===`#${entry.target.id}`)link.setAttribute('aria-current','location');else link.removeAttribute('aria-current');});}}),{rootMargin:'-15% 0px -65% 0px'});
 $$('main section[id]').forEach(section=>activeSection.observe(section));
 
