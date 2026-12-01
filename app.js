@@ -1,11 +1,19 @@
 (function(){
 'use strict';
-// Personal content preserved from the original portfolio. No inferred links or results.
+// Personal content supplied by the owner. No inferred links or results.
 const projects = [
-  { id: 'miu-connect', title: 'MIU-CONNECT', category: 'software', label: 'Software + IoT', description: 'An IoT-enabled collaborative waste-management platform for Pondok Pesantren Sabilurrosyad. My contribution included application and IoT development, as well as my assigned scientific writing and presentation. The prototype was tested on a limited scale.', tags: ['ESP32-CAM', 'Smart Waste Scale', 'Web application', 'IoT'], context: 'Collaborative waste management', contribution: 'Application and connected-device components, assigned sections of the scientific paper, and team presentation.', scope: 'Prototype tested on a limited scale. Gold medal as part of the MIU-CONNECT team at OASE III 2026.' },
-  { id: 'f1-history', title: 'F1 History', category: 'mobile', label: 'Mobile', description: 'A Flutter mobile application project exploring Formula 1 race information, standings and season data using the OpenF1 API, with user interface design developed in Figma.', tags: ['Flutter', 'Dart', 'OpenF1 API', 'Figma'], context: 'Formula 1 race information app', contribution: 'Mobile application development and user interface exploration.', scope: 'Race information, standings and season data through the OpenF1 API.' },
-  { id: 'f1-prediction', title: 'F1 Prediction', category: 'research', label: 'Machine learning', description: 'An academic project exploring prediction of Formula 1 Top 10 race outcomes with Random Forest and LightGBM, using historical features and temporal evaluation.', tags: ['Python', 'Random Forest', 'LightGBM', 'Streamlit'], context: 'Formula 1 Prediction using Random Forest and LightGBM', contribution: 'Exploration of historical features and temporal evaluation for Top 10 race outcome prediction.', scope: 'Academic project.' },
-  { id: 'brantas', title: 'DAS Brantas', category: 'research', label: 'Research', description: 'Ongoing academic research: Analisis Cluster Daerah Aliran Sungai Berdasarkan Tingkat Pencemaran dan Potensi Keberhasilan Intervensi. The work focuses on assembling and validating environmental indicators for the Brantas watershed.', tags: ['Data validation', 'Water quality', 'Clustering', 'Research in progress'], context: 'Brantas River — environmental data & clustering', contribution: 'Assembling and validating environmental indicators for the Brantas watershed.', scope: 'Research in progress.' }
+  {
+    id: 'miu-connect',
+    title: 'MIU-CONNECT',
+    category: 'software',
+    label: 'Software + IoT',
+    url: 'https://uin-malang.ac.id/id/blog/berita-2/miu-connect-hadirkan-inovasi-pengelolaan-sampah-pesantren-berbasis-iot-822',
+    description: 'An IoT-enabled collaborative waste-management platform for Pondok Pesantren Sabilurrosyad. My contribution included application and IoT development, assigned sections of the scientific paper, and team presentation. The prototype was tested on a limited scale.',
+    tags: ['ESP32-CAM', 'Smart Waste Scale', 'Web application', 'IoT'],
+    context: 'Collaborative waste management',
+    contribution: 'Application and connected-device components, assigned sections of the scientific paper, and team presentation.',
+    scope: 'Prototype tested on a limited scale. Gold medal as part of the MIU-CONNECT team at OASE III 2026.'
+  }
 ];
 const skillGroups = [
  { id:'software', title:'Software', subtitle:'Development', items:['Python','Dart','Flutter','SQL'] },
@@ -36,7 +44,7 @@ const socialLinks = [
 function icon(name, extraClass = '') {
  return `<svg class="icon ${extraClass}" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><use href="#icon-${name}"/></svg>`;
 }
-const projectIcons = {'miu-connect':'cpu','f1-history':'phone','f1-prediction':'chart','brantas':'water'};
+const projectIcons = {'miu-connect':'cpu'};
 
 // Full-page ambient studio background:
 // - Subtle architectural dot matrix that illuminates near the cursor & scrolls with parallax
@@ -561,6 +569,11 @@ preference.addEventListener('change', () => {
   for (const animation of running) animation.complete();
   running.clear();
   document.querySelectorAll('.section-line').forEach(line => {line.style.transform = 'scaleX(1)';});
+  document.querySelectorAll('.reveal,.social-link,.certificate-preview,.project-filters button,.award-heading,.icon-heading .icon').forEach(el => {
+   el.style.opacity = '';
+   el.style.transform = '';
+   el.style.clipPath = '';
+  });
  }
 });
 
@@ -628,8 +641,23 @@ function openDialogMotion(dialog, isMenu = false) {
  }
 }
 
+const sectionPlayers = new Map();
+
+function triggerSectionEntrance(sectionOrId) {
+ const section = typeof sectionOrId === 'string' ? document.querySelector(sectionOrId) : sectionOrId;
+ if (!section || reduced()) return;
+ const entry = sectionPlayers.get(section);
+ if (entry) entry.replay();
+}
+
 function setupReveals() {
- // Section hairline draws horizontally across the grid as each section enters view.
+ // Distinct, re-triggerable Framer Motion entrance choreography for every section.
+ const sections = [
+  ...document.querySelectorAll('main > section[id]:not(#home)'),
+  ...document.querySelectorAll('.journey > section[id]')
+ ];
+
+ // Add animated architectural top hairline to top-level sections.
  document.querySelectorAll('main > .section').forEach(section => {
   if (!section.querySelector('.section-line')) {
    const line = document.createElement('span');
@@ -637,30 +665,137 @@ function setupReveals() {
    line.setAttribute('aria-hidden', 'true');
    if (!reduced()) line.style.transform = 'scaleX(0)';
    section.prepend(line);
-   inView(section, () => {
-    if (reduced()) {line.style.transform = 'scaleX(1)'; return;}
-    animate(line, {scaleX:[0,1]}, {duration:.85, ease:wipeEase});
-   }, {amount:.06});
   }
  });
 
- document.querySelectorAll('.reveal,.social-link,.certificate-preview').forEach(element => {
-  const siblings = [...element.parentElement.children].filter(child => child.matches('.reveal,.social-link,.certificate-preview'));
-  const delay = Math.min(siblings.indexOf(element) * .055, .18);
-  inView(element, () => {
-   if (reduced()) return;
-   if (element.matches('.award-result')) {
-    animate(element, {opacity:[0,1], y:[42,0], scale:[.92,1], rotateX:[14,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -10% 0)']}, {duration:.82, delay, ease}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
-   } else if (element.matches('h2.reveal')) {
-    animate(element, {opacity:[0,1], y:[30,0], rotateX:[16,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.72, delay, ease}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
-   } else if (element.matches('.certificate-preview')) {
-    animate(element, {opacity:[0,1], y:[28,0], rotateX:[11,0], clipPath:['inset(10% 0 0 0)','inset(0% 0 0 0)']}, {duration:.78, delay, ease:wipeEase}).then(() => {element.style.clipPath = ''; element.style.transform = '';});
-   } else if (element.matches('.timeline-item,.project-spread')) {
-    animate(element, {opacity:[0,1], y:[26,0], rotateX:[9,0]}, {duration:.66, delay, ease}).then(() => {element.style.transform = '';});
-   } else {
-    animate(element, {opacity:[0,1], y:[24,0]}, {duration:.66, delay, ease});
+ const clearInline = els => els.forEach(el => {
+  if (!el) return;
+  el.style.opacity = '';
+  el.style.transform = '';
+  el.style.clipPath = '';
+ });
+
+ const prepHidden = els => {
+  if (reduced()) return;
+  els.forEach(el => {if (el) el.style.opacity = '0';});
+ };
+
+ sections.forEach(section => {
+  const id = section.id;
+  const line = section.querySelector(':scope > .section-line') || (id === 'education' ? section.closest('.journey')?.querySelector(':scope > .section-line') : null);
+  const heading = section.querySelector('h2.reveal');
+  const headingIcon = heading?.querySelector('.icon') || section.querySelector('.award-heading .icon');
+
+  const getTargets = () => {
+   if (id === 'projects') return [heading, ...section.querySelectorAll('.project-filters button'), ...section.querySelectorAll('.project-spread:not([hidden])')];
+   if (id === 'about') return [heading, ...section.querySelectorAll('.about-text p')];
+   if (id === 'education' || id === 'organizations') return [heading, ...section.querySelectorAll('.timeline-item')];
+   if (id === 'achievements') return [section.querySelector('.award-heading'), section.querySelector('.award-result'), ...section.querySelectorAll('.award-story > *')];
+   if (id === 'certificates') return [heading, ...section.querySelectorAll('.certificate-preview')];
+   if (id === 'contact') return [heading, ...section.querySelectorAll('.social-link')];
+   return [...section.querySelectorAll('.reveal')];
+  };
+
+  let armed = true, lastPlayedAt = 0;
+
+  function play() {
+   if (reduced()) {
+    if (line) line.style.transform = 'scaleX(1)';
+    clearInline(getTargets());
+    return;
    }
-  }, {amount:.12});
+   armed = false;
+   lastPlayedAt = performance.now();
+
+   if (line) {
+    animate(line, {scaleX:[0,1], opacity:[.2,1,.75]}, {duration:.85, ease:wipeEase});
+   }
+   if (headingIcon) {
+    animate(headingIcon, {scale:[.45,1.16,1], rotate:[-22,4,0], opacity:[0,1]}, {type:'spring', stiffness:340, damping:18, mass:.7, delay:.06}).then(() => {headingIcon.style.transform = ''; headingIcon.style.opacity = '';});
+   }
+
+   if (id === 'projects') {
+    if (heading) animate(heading, {opacity:[0,1], y:[48,0], rotateX:[26,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -12% 0)']}, {duration:.72, ease}).then(() => clearInline([heading]));
+    const filters = [...section.querySelectorAll('.project-filters:not([hidden]) button')];
+    if (filters.length) animate(filters, {opacity:[0,1], x:[-18,0], y:[14,0]}, {duration:.54, delay:stagger(.055, {startDelay:.10}), ease}).then(() => clearInline(filters));
+    const rows = [...section.querySelectorAll('.project-spread:not([hidden])')];
+    if (rows.length) animate(rows, {opacity:[0,1], y:[52,0], x:[-16,0], rotateX:[16,0]}, {...springSoft, delay:stagger(.085, {startDelay:.12})}).then(() => clearInline(rows));
+    return;
+   }
+
+   if (id === 'about') {
+    if (heading) animate(heading, {opacity:[0,1], x:[-40,0], y:[18,0], clipPath:['inset(0 100% 0 0)','inset(0 -8% 0 0)']}, {duration:.72, ease}).then(() => clearInline([heading]));
+    const paras = [...section.querySelectorAll('.about-text p')];
+    if (paras.length) animate(paras, {opacity:[0,1], y:[44,0], rotateX:[10,0]}, {duration:.72, delay:stagger(.11, {startDelay:.10}), ease}).then(() => clearInline(paras));
+    return;
+   }
+
+   if (id === 'education' || id === 'organizations') {
+    if (heading) animate(heading, {opacity:[0,1], x:[-36,0], y:[16,0]}, {duration:.68, ease}).then(() => clearInline([heading]));
+    const cards = [...section.querySelectorAll('.timeline-item')];
+    if (cards.length) animate(cards, {opacity:[0,1], y:[56,0], rotateX:[20,0], scale:[.95,1]}, {...springSoft, delay:stagger(.11, {startDelay:.10})}).then(() => clearInline(cards));
+    return;
+   }
+
+   if (id === 'achievements') {
+    const badge = section.querySelector('.award-heading');
+    const result = section.querySelector('.award-result');
+    const storyItems = [...section.querySelectorAll('.award-story > *')];
+    if (badge) animate(badge, {opacity:[0,1], y:[24,0]}, {duration:.55, ease}).then(() => clearInline([badge]));
+    if (result) animate(result, {opacity:[0,1], y:[68,0], scale:[.84,1], rotateX:[22,0], clipPath:['inset(0 0 100% 0)','inset(0 0 -10% 0)']}, {duration:.82, delay:.06, ease}).then(() => clearInline([result]));
+    if (storyItems.length) animate(storyItems, {opacity:[0,1], x:[40,0], y:[16,0]}, {duration:.64, delay:stagger(.07, {startDelay:.08}), ease}).then(() => clearInline(storyItems));
+    return;
+   }
+
+   if (id === 'certificates') {
+    if (heading) animate(heading, {opacity:[0,1], x:[-34,0], y:[18,0]}, {duration:.68, ease}).then(() => clearInline([heading]));
+    const cards = [...section.querySelectorAll('.certificate-preview')];
+    if (cards.length) animate(cards, {opacity:[0,1], y:[62,0], rotateX:[18,0], scale:[.92,1], clipPath:['inset(18% 0 0 0)','inset(0% 0 0 0)']}, {duration:.84, delay:stagger(.10, {startDelay:.10}), ease:wipeEase}).then(() => clearInline(cards));
+    return;
+   }
+
+   if (id === 'contact') {
+    if (heading) animate(heading, {opacity:[0,1], x:[-36,0], y:[18,0]}, {duration:.68, ease}).then(() => clearInline([heading]));
+    const links = [...section.querySelectorAll('.social-link')];
+    if (links.length) animate(links, {opacity:[0,1], x:[36,0], y:[24,0]}, {...springSnappy, delay:stagger(.075, {startDelay:.10})}).then(() => clearInline(links));
+   }
+  }
+
+  function resetForReentry() {
+   if (reduced()) return;
+   armed = true;
+   if (line) line.style.transform = 'scaleX(0)';
+   prepHidden(getTargets());
+  }
+
+  // Prime offscreen sections before first scroll so every arrival visibly animates in.
+  const rect = section.getBoundingClientRect();
+  const initiallyVisible = rect.top < window.innerHeight * .92 && rect.bottom > 0;
+  if (!initiallyVisible) prepHidden(getTargets());
+
+  const enterObserver = new IntersectionObserver(entries => {
+   for (const entry of entries) {
+    if (entry.isIntersecting && armed) play();
+   }
+  }, {threshold:.08, rootMargin:'0px 0px -6% 0px'});
+  enterObserver.observe(section);
+
+  const exitObserver = new IntersectionObserver(entries => {
+   for (const entry of entries) {
+    if (!entry.isIntersecting && !armed) resetForReentry();
+   }
+  }, {threshold:0});
+  exitObserver.observe(section);
+
+  sectionPlayers.set(section, {
+   replay() {
+    if (performance.now() - lastPlayedAt < 750) return;
+    resetForReentry();
+    requestAnimationFrame(() => play());
+   }
+  });
+
+  if (initiallyVisible && !reduced()) play();
  });
 }
 
@@ -1153,10 +1288,24 @@ $$('#menu-dialog nav a').forEach(a=>a.addEventListener('click',e=>{
  e.preventDefault();const target=$(a.hash);menu.close();
  // Embedded previews may disallow history changes; navigation still scrolls normally.
  try { history.pushState(null,'',a.hash); } catch { /* Keep local navigation usable in srcdoc. */ }
- requestAnimationFrame(()=>{target.scrollIntoView({behavior:reduced()?'instant':'smooth'});target.setAttribute('tabindex','-1');target.focus({preventScroll:true});});
+ requestAnimationFrame(()=>{
+  target.scrollIntoView({behavior:reduced()?'instant':'smooth'});
+  target.setAttribute('tabindex','-1');target.focus({preventScroll:true});
+  setTimeout(()=>triggerSectionEntrance(target),220);
+ });
+}));
+$$('.desktop-nav a, .hero .arrow-link').forEach(a=>a.addEventListener('click',()=>{
+ const target=$(a.hash);
+ if(target)setTimeout(()=>triggerSectionEntrance(target),220);
 }));
 
-$('#project-list').innerHTML=projects.map((p,i)=>`<article class="project-spread reveal" data-category="${p.category}"><h3 class="project-copy"><button class="project-link" data-project="${i}" aria-haspopup="dialog"><span>${escapeHTML(p.title)}</span><span class="project-category">${icon(projectIcons[p.id])}${escapeHTML(p.label)}</span>${icon('arrow-up-right','project-arrow')}</button></h3></article>`).join('');
+$('#project-list').innerHTML=projects.map((p,i)=>{
+ const trigger=p.url
+  ? `<a class="project-link" href="${escapeHTML(p.url)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(p.title)}</span><span class="project-category">${icon(projectIcons[p.id])}${escapeHTML(p.label)}</span>${icon('arrow-up-right','project-arrow')}<span class="sr-only"> (opens in a new tab)</span></a>`
+  : `<button class="project-link" data-project="${i}" aria-haspopup="dialog"><span>${escapeHTML(p.title)}</span><span class="project-category">${icon(projectIcons[p.id])}${escapeHTML(p.label)}</span>${icon('arrow-up-right','project-arrow')}</button>`;
+ const summary=p.url?`<div class="project-summary"><p>${escapeHTML(p.description)}</p></div>`:'';
+ return `<article class="project-spread reveal" data-category="${p.category}"><h3 class="project-copy">${trigger}</h3>${summary}</article>`;
+}).join('');
 $$('[data-project]').forEach(button=>button.addEventListener('click',()=>{
  const p=projects[Number(button.dataset.project)];
  const linksMarkup=p.links?.length?`<div class="detail-links">${p.links.map(l=>`<a class="arrow-link" href="${escapeHTML(l.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(l.label)} ${icon('arrow-up-right','link-arrow')}<span class="sr-only"> (opens in a new tab)</span></a>`).join('')}</div>`:'';
@@ -1164,12 +1313,12 @@ $$('[data-project]').forEach(button=>button.addEventListener('click',()=>{
  openDialog($('#project-dialog'),button);
 }));
 const filterBar=$('.project-filters');
-const filterIndicator=document.createElement('span');filterIndicator.className='filter-indicator';filterIndicator.setAttribute('aria-hidden','true');
-filterBar?.append(filterIndicator);
-let filterAnim;
+const projectCategories=['all',...new Set(projects.map(p=>p.category))];
+let filterIndicator,filterAnim;
+if(filterBar)filterBar.hidden=projectCategories.length<3;
 function positionFilterIndicator(useSpring=false) {
  const active=filterBar?.querySelector('[aria-pressed="true"]');
- if(!active||!filterIndicator)return;
+ if(!active||!filterIndicator||filterBar.hidden)return;
  const left=active.offsetLeft,top=active.offsetTop+active.offsetHeight-1,width=active.offsetWidth;
  filterAnim?.stop();
  if(useSpring&&!reduced()){
@@ -1183,12 +1332,18 @@ function setProjectFilter(filter, animateChange=false) {
  const rows=$$('.project-spread');
  rows.forEach(row=>row.hidden=filter!=='all'&&row.dataset.category!==filter);
  $$('[data-filter]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.filter===filter)));
- const visible=rows.filter(row=>!row.hidden);$('#project-count').textContent=`${visible.length} projects`;
+ const visible=rows.filter(row=>!row.hidden);
+ const countEl=$('#project-count');if(countEl)countEl.textContent=`${visible.length} ${visible.length===1?'project':'projects'}`;
  positionFilterIndicator(animateChange);
  if(animateChange&&!reduced())animate(visible,{opacity:[0,1],y:[22,0],rotateX:[10,0]},{...springSnappy,delay:stagger(.045)}).then(()=>visible.forEach(r=>{r.style.transform='';}));
 }
-$$('[data-filter]').forEach(button=>button.addEventListener('click',()=>setProjectFilter(button.dataset.filter,true)));setProjectFilter('all');
-window.addEventListener('resize',()=>positionFilterIndicator(false),{passive:true});
+if(filterBar&&!filterBar.hidden){
+ filterIndicator=document.createElement('span');filterIndicator.className='filter-indicator';filterIndicator.setAttribute('aria-hidden','true');
+ filterBar.append(filterIndicator);
+ $$('[data-filter]').forEach(button=>button.addEventListener('click',()=>setProjectFilter(button.dataset.filter,true)));
+ window.addEventListener('resize',()=>positionFilterIndicator(false),{passive:true});
+}
+setProjectFilter('all');
 
 // Display only owner-supplied, verified certificate pages.
 $('#certificate-empty').hidden=certificates.length>0;
