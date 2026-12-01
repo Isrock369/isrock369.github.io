@@ -2,7 +2,7 @@
 'use strict';
 // Personal content preserved from the original portfolio. No inferred links or results.
 const projects = [
-  { id: 'miu-connect', title: 'MIU-CONNECT', category: 'software', label: 'Software + IoT', description: 'An IoT-enabled collaborative waste-management platform for Pondok Pesantren Sabilurrosyad. My contribution included application and IoT development, as well as my assigned scientific writing and presentation. The prototype was tested on a limited scale.', tags: ['ESP32-CAM', 'Smart Waste Scale', 'Web application', 'IoT'], context: 'Collaborative waste management', contribution: 'Application and connected-device components, assigned scientific writing, and presentation.', scope: 'Prototype tested on a limited scale. Gold medal as part of the MIU-CONNECT team at OASE III 2026.' },
+  { id: 'miu-connect', title: 'MIU-CONNECT', category: 'software', label: 'Software + IoT', description: 'An IoT-enabled collaborative waste-management platform for Pondok Pesantren Sabilurrosyad. My contribution included application and IoT development, as well as my assigned scientific writing and presentation. The prototype was tested on a limited scale.', tags: ['ESP32-CAM', 'Smart Waste Scale', 'Web application', 'IoT'], context: 'Collaborative waste management', contribution: 'Application and connected-device components, assigned sections of the scientific paper, and team presentation.', scope: 'Prototype tested on a limited scale. Gold medal as part of the MIU-CONNECT team at OASE III 2026.' },
   { id: 'f1-history', title: 'F1 History', category: 'mobile', label: 'Mobile', description: 'A Flutter mobile application project exploring Formula 1 race information, standings and season data using the OpenF1 API, with user interface design developed in Figma.', tags: ['Flutter', 'Dart', 'OpenF1 API', 'Figma'], context: 'Formula 1 race information app', contribution: 'Mobile application development and user interface exploration.', scope: 'Race information, standings and season data through the OpenF1 API.' },
   { id: 'f1-prediction', title: 'F1 Prediction', category: 'research', label: 'Machine learning', description: 'An academic project exploring prediction of Formula 1 Top 10 race outcomes with Random Forest and LightGBM, using historical features and temporal evaluation.', tags: ['Python', 'Random Forest', 'LightGBM', 'Streamlit'], context: 'Formula 1 Prediction using Random Forest and LightGBM', contribution: 'Exploration of historical features and temporal evaluation for Top 10 race outcome prediction.', scope: 'Academic project.' },
   { id: 'brantas', title: 'DAS Brantas', category: 'research', label: 'Research', description: 'Ongoing academic research: Analisis Cluster Daerah Aliran Sungai Berdasarkan Tingkat Pencemaran dan Potensi Keberhasilan Intervensi. The work focuses on assembling and validating environmental indicators for the Brantas watershed.', tags: ['Data validation', 'Water quality', 'Clustering', 'Research in progress'], context: 'Brantas River — environmental data & clustering', contribution: 'Assembling and validating environmental indicators for the Brantas watershed.', scope: 'Research in progress.' }
@@ -941,9 +941,9 @@ function setupInteractions() {
  const educationSection = document.querySelector('#education');
  const educationHead = document.querySelector('#education .journey-head');
  const educationTimeline = document.querySelector('#education .timeline');
- const experienceSection = document.querySelector('#experience');
- const experienceHead = document.querySelector('#experience .journey-head');
- const experienceTimeline = document.querySelector('#experience .timeline');
+ const organizationsSection = document.querySelector('#organizations');
+ const organizationsHead = document.querySelector('#organizations .journey-head');
+ const organizationsTimeline = document.querySelector('#organizations .timeline');
  const achievementsSection = document.querySelector('#achievements');
  const awardHeading = document.querySelector('.award-heading');
  const awardWord = document.querySelector('.award-result > span');
@@ -960,7 +960,7 @@ function setupInteractions() {
  function configureParallax() {
   cleanup(); cleanup = () => {};
   const certImages = [...document.querySelectorAll('.certificate-frame img')];
-  for (const el of [frame, copy, portrait, projectsHead, projectFilters, projectList, aboutHead, aboutText, educationHead, educationTimeline, experienceHead, experienceTimeline, awardHeading, awardWord, awardStory, certificateHeading, certificateGallery, contactTop, contactBody, ...certImages]) {
+  for (const el of [frame, copy, portrait, projectsHead, projectFilters, projectList, aboutHead, aboutText, educationHead, educationTimeline, organizationsHead, organizationsTimeline, awardHeading, awardWord, awardStory, certificateHeading, certificateGallery, contactTop, contactBody, ...certImages]) {
    if (el) el.style.transform = '';
   }
   copy.style.opacity = '1';
@@ -993,8 +993,8 @@ function setupInteractions() {
    bindScroll(educationHead, {y:[-22,28]}, educationSection, ['start end','end start']);
    bindScroll(educationTimeline, {y:[32,-26]}, educationSection, ['start end','end start']);
 
-   bindScroll(experienceHead, {y:[-26,34]}, experienceSection, ['start end','end start']);
-   bindScroll(experienceTimeline, {y:[42,-30]}, experienceSection, ['start end','end start']);
+   bindScroll(organizationsHead, {y:[-26,34]}, organizationsSection, ['start end','end start']);
+   bindScroll(organizationsTimeline, {y:[42,-30]}, organizationsSection, ['start end','end start']);
 
    bindScroll(awardHeading, {y:[22,-22]}, achievementsSection, ['start end','end start']);
    bindScroll(awardWord, {y:[54,-54], scale:[.90,1.08], rotateX:[12,-10]}, achievementsSection, ['start end','end start']);
